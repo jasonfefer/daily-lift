@@ -1,0 +1,46 @@
+/* Daily Lift v3 design tokens (DESIGN_SPEC 2.1 to 2.5). Single source for color, type, spacing, radius, motion. */
+:root{
+  --bg:#F2F2EF; --surface:#FFFFFF; --ink:#16171A; --muted:#585D64; --line:#D5D6D0; --ctrl:#80848B; --track:#E3E4DF;
+  --push:#C9342A; --pull:#1F56C3; --on-type:#FFFFFF;
+  --pr:#E9B100; --pr-text:#7A5C00; --on-pr:#16171A;
+  --good:#2C7A45; --on-good:#FFFFFF;
+  --water:#066E83; --on-water:#FFFFFF;
+  --break:#56616C; --break-fill:#DDE3E8;
+  --danger:#B3261E; --iron:#2A2B2E; --chrome:#C8CACD;
+  --scrim:rgba(8,9,10,.5);
+  --seg-on:#FFFFFF;
+  --shadow:0 8px 32px rgba(0,0,0,.28);
+
+  --type:var(--push);
+
+  --display:'Big Shoulders Display','Big Shoulders','Arial Narrow',Impact,sans-serif;
+  --body:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
+
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+  --r-chip:8px; --r-ctrl:12px; --r-btn:16px; --r-card:16px; --r-sheet:20px;
+
+  --ease-in:cubic-bezier(.2,.8,.2,1);
+  --ease-out:cubic-bezier(.4,0,1,1);
+  --t-press:100ms; --t-state:180ms; --t-sheet-in:280ms; --t-sheet-out:200ms;
+
+  --side:max(16px, env(safe-area-inset-left));
+  --side-r:max(16px, env(safe-area-inset-right));
+  --bar-h:80px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121314; --surface:#1C1D20; --ink:#EEEEEA; --muted:#A3A7AD; --line:#33353A; --ctrl:#73777E; --track:#2A2C30;
+    --push:#F0574B; --pull:#6B97F2; --on-type:#140705;
+    --pr:#F2C230; --pr-text:#F2C230; --on-pr:#16171A;
+    --good:#5DBA78; --on-good:#08170D;
+    --water:#3BBAD3; --on-water:#06232A;
+    --break:#9AA8B6; --break-fill:#252A30;
+    --danger:#FF8A80; --iron:#3A3C40; --chrome:#9DA1A6;
+    --scrim:rgba(0,0,0,.6);
+    --seg-on:#46494F;
+    color-scheme:dark;
+  }
+}
+body.t-B{--type:var(--pull)}
+body.t-N{--type:var(--ink)}

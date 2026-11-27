@@ -1,0 +1,20 @@
+/* Water card (home) and the in-workout water button. */
+.water-card{display:flex;flex-direction:column;gap:var(--s4)}
+.wc-top{display:grid;grid-template-columns:88px 1fr;gap:var(--s4);align-items:center}
+.wc-bottle{position:relative;width:88px;height:160px}
+.wc-bottle .hero-2d{position:absolute;inset:0;transition:opacity var(--t-state) var(--ease-in)}
+.wc-bottle .hero-2d.under{opacity:0}
+.wc-bottle .hero-canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity var(--t-state) var(--ease-in)}
+.wc-bottle .hero-canvas.in{opacity:1}
+.wc-text{display:flex;flex-direction:column;gap:8px;min-width:0}
+.wc-mid{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:44px}
+.wc-mid [hidden]{display:none}
+.wc-text .btn{padding:0 12px}
+.wc-amt{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 6px}
+.wc-amt .num-m{font-size:44px;color:var(--water)}
+.wc-status{color:var(--ink)}
+.wc-status.hit{color:var(--water)}
+
+.waterbtn{min-width:56px;min-height:48px;padding:0 10px;border-radius:var(--r-ctrl);border:1.5px solid var(--water);color:var(--water);display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:15px}
+.waterbtn svg{width:13px;height:24px}
+.waterbtn:active{background:var(--water);color:var(--on-water)}

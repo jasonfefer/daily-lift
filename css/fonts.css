@@ -1,0 +1,7 @@
+/* Vendored fonts (OFL, see vendor/fonts/OFL-*.txt). Latin subset, font-display swap. */
+@font-face{font-family:'Archivo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('../vendor/fonts/archivo-latin-wght-normal.woff2') format('woff2-variations'),url('../vendor/fonts/archivo-latin-wght-normal.woff2') format('woff2')}
+@font-face{font-family:'Big Shoulders Display';font-style:normal;font-weight:700;font-display:swap;
+  src:url('../vendor/fonts/big-shoulders-display-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Big Shoulders Display';font-style:normal;font-weight:800;font-display:swap;
+  src:url('../vendor/fonts/big-shoulders-display-latin-800-normal.woff2') format('woff2')}

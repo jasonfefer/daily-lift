@@ -1,0 +1,29 @@
+/* Settings, welcome, sheets with fields. */
+.settings .title{margin-top:-8px}
+.set-group{display:flex;flex-direction:column;gap:var(--s3)}
+.set-row{display:flex;align-items:center;gap:var(--s3);min-height:52px}
+.set-row.col{flex-direction:column;align-items:stretch;gap:var(--s2)}
+.set-row .grow{flex:1}
+.stepper.sm{grid-template-columns:44px 104px 44px}
+.stepper output{text-align:center}
+.daypick{grid-auto-columns:1fr}
+.numin{width:96px;min-height:48px;border-radius:var(--r-ctrl);border:1.5px solid var(--ctrl);background:var(--surface);color:var(--ink);
+  font-family:var(--display);font-weight:800;font-size:24px;text-align:center;padding:0 8px}
+.numin:focus{border-color:var(--ink)}
+.switch{appearance:none;-webkit-appearance:none;width:56px;height:44px;background:none;border:0;position:relative;cursor:pointer;margin:0;flex:none}
+.switch::before{content:'';position:absolute;left:2px;right:2px;top:6px;bottom:6px;border-radius:16px;background:var(--track);border:1.5px solid var(--ctrl);transition:background var(--t-state),border-color var(--t-state)}
+.switch::after{content:'';position:absolute;top:9.5px;left:5.5px;width:25px;height:25px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform var(--t-state) var(--ease-in)}
+.switch:checked::before{background:var(--good);border-color:var(--good)}
+.switch:checked::after{transform:translateX(20px)}
+label.set-row{cursor:pointer;min-height:52px}
+.erase{margin-top:var(--s3)}
+.field{display:flex;flex-direction:column;gap:var(--s2)}
+.datein,.paste{width:100%;min-height:52px;border-radius:var(--r-ctrl);border:1.5px solid var(--ctrl);background:var(--surface);color:var(--ink);font-size:17px;padding:10px 12px}
+.paste{min-height:140px;font:16px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+.err{color:var(--danger)}
+.filebtn{position:relative;overflow:hidden;cursor:pointer}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
+
+.welcome{flex:1;justify-content:center;padding-bottom:var(--s5)}
+.welcome .hero{margin-bottom:calc(-1 * var(--s4))}
+.welcome .title-xl{font-size:64px}
