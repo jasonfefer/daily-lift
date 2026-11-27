@@ -1,7 +1,7 @@
 // Workout session: build, prefill, log, drop offer, earned/drop/hold, swap, add, finish. Pure (MUT functions mutate the given state).
 import { EX, ABS, TEMPLATES, TYPE, TYPE_SLOTS, SLOT_LABEL, WARMUP, EASE_RIR, phaseFor, nextWeight, setVolume, e1rm, stepFor } from './program.js';
 import { isLong, nextType, workoutsDone, easeInfo, isBreak, weekBar, tomorrowText } from './schedule.js';
-import { exFor, entryOf, snap, stepDown, display, headline, warmupWeight, equipWord, unitLabel } from './equipment.js';
+import { exFor, entryOf, snap, stepDown, display, headline, warmupWeight, equipWord, unitLabel, stackSplit, weightText, weightShort } from './equipment.js';
 import { prForSets, checkMilestones } from './records.js';
 import { today as todayOf, fmtNum, fmtW, clock, dowOf } from '../core/dates.js';
 
@@ -163,18 +163,29 @@ export function abandon(s) {
 function lastText(s, id) {
   const last = lastSession(s, id);
   if (!last) return { text: 'First time', sets: [] };
-  const ws = [...new Set(last.map(x => x[0]))];
+  const key = x => x[0] + '|' + (x[2] == null ? '' : x[2]);
+  const ws = [...new Set(last.map(key))];
+  const wt = x => weightText(s, id, x[0], x[2]);
   const text = ws.length === 1
-    ? `Last  ${fmtW(ws[0])} x ${last.map(x => x[1]).join(', ')}`
-    : `Last  ${last.map(x => fmtW(x[0]) + ' x ' + x[1]).join(', ')}`;
+    ? `Last  ${wt(last[0])} x ${last.map(x => x[1]).join(', ')}`
+    : `Last  ${last.map(x => wt(x) + ' x ' + x[1]).join(', ')}`;
   return { text, sets: last };
 }
 
-function dropWord(id, w) {
+function dropWord(s, id, w, a) {
   const e = EX[id];
-  if (e.equip === 'stack') return fmtW(w);
+  if (e.equip === 'stack') return weightText(s, id, w, a).replace(/^Pin/, 'pin');
   if (e.equip === 'plates' || e.equip === 'smith') return fmtW(w) + ' a side';
   return fmtW(w) + ' lb';
+}
+
+const r2 = x => Math.round(x * 100) / 100;
+// nextWeight, with stacks worked in pin space so the add-on in use is kept (72.5 = Pin 70 + 2.5 goes up to Pin 75 + 2.5).
+function advise(s, it, rows, cur) {
+  const a = it.equip === 'stack' && isNum(cur) ? stackSplit(s, it.id, cur).addOn : 0;
+  const sh = x => (x == null || x === '') ? x : r2(Number(x) - a);
+  const nw = nextWeight(exFor(s, it.id), rows.map(r => ({ w: sh(r.w), r: r.r, done: r.done })), it.top, it.bottom, sh(cur));
+  return Object.assign({}, nw, { weight: isNum(nw.weight) ? r2(Number(nw.weight) + a) : nw.weight, a: it.equip === 'stack' ? a : undefined });
 }
 
 function computeDropOffer(s, it) {
@@ -191,12 +202,12 @@ function computeDropOffer(s, it) {
   if (!(Number(lastRow.r) <= it.bottom - 3)) return null;
   if (Math.abs(Number(lastRow.w) - Number(w)) > 1e-9) return null;           // already dropped
   const done = rows.filter(r => r.done && Math.abs(Number(r.w) - Number(w)) < 1e-9).map(r => ({ w: r.w, r: r.r, done: true }));
-  const nw = nextWeight(exFor(s, it.id), done, it.top, it.bottom, Number(w));
+  const nw = advise(s, it, done, Number(w));
   let target = nw.action === 'down' ? snap(s, it.id, nw.weight, 'down') : stepDown(s, it.id, w);
   if (!(target < Number(w))) target = stepDown(s, it.id, w);
   if (!(target < Number(w))) return null;
   const setNo = rows.findIndex(r => !r.done) + 1;
-  return { w: target, setNo, text: `Drop to ${dropWord(it.id, target)} for set ${setNo}?` };
+  return { w: target, setNo, text: `Drop to ${dropWord(s, it.id, target, nw.a)} for set ${setNo}?` };
 }
 
 function endAdvice(s, it) {
@@ -207,15 +218,15 @@ function endAdvice(s, it) {
   const w = c.w[it.id];
   if (!isNum(w)) return null;
   const from = Number(w);
-  const nw = nextWeight(exFor(s, it.id), rows.map(r => ({ w: r.w, r: r.r, done: r.done })), it.top, it.bottom, from);
+  const nw = advise(s, it, rows.map(r => ({ w: r.w, r: r.r, done: r.done })), from);
   let to = nw.weight;
   if (nw.action === 'up') to = snap(s, it.id, to, 'up');
   if (nw.action === 'down') to = snap(s, it.id, to, 'down');
   if (nw.action !== 'hold' && Math.abs(to - from) < 1e-9) return { action: 'hold', weight: from, from, reason: nw.reason, headline: '', keepLabel: '', kept: false };
   const e = EX[it.id];
-  const keepLabel = e.equip === 'stack' ? `Keep ${fmtW(from)}` : (e.equip === 'plates' || e.equip === 'smith') ? `Keep ${fmtW(from)} a side` : `Keep ${fmtW(from)} lb`;
+  const keepLabel = e.equip === 'stack' ? `Keep ${weightText(s, it.id, from).replace(/^Pin/, 'pin')}` : (e.equip === 'plates' || e.equip === 'smith') ? `Keep ${fmtW(from)} a side` : `Keep ${fmtW(from)} lb`;
   const reason = String(nw.reason).split('. ')[0].replace(/\.?$/, '.');   // design QC 7: the headline already says the weight
-  return { action: nw.action, weight: to, from, reason, headline: nw.action === 'hold' ? '' : headline(s, it.id, to, from), keepLabel, kept: !!c.keep[it.id] };
+  return { action: nw.action, weight: to, from, a: nw.a, reason, headline: nw.action === 'hold' ? '' : headline(s, it.id, to, from, nw.a), keepLabel, kept: !!c.keep[it.id] };
 }
 
 export function workoutView(s, now) {
@@ -252,7 +263,7 @@ export function workoutView(s, now) {
   }
   view.rows = rows.map((r, i) => ({
     i, r: r.r, w: r.w, done: !!r.done, pr: r.pr || false, current: i === cur,
-    text: r.done ? (isLift ? `${fmtW(r.w)} x ${r.r}` : it.presc) : ''
+    text: r.done ? (isLift ? `${weightShort(s, it.id, r.w, r.a)} x ${r.r}` : it.presc) : ''
   }));
   view.dropOffer = isLift ? computeDropOffer(s, it) : null;
   view.end = isLift ? endAdvice(s, it) : null;
@@ -292,6 +303,7 @@ export function logRow(s, u, i, now) {
   if (EX[it.id] && it.entry !== 'none') {
     if (!isNum(c.w[it.id])) return { ok: false, needWeight: true };
     r.w = Number(c.w[it.id]);
+    if (it.equip === 'stack') r.a = stackSplit(s, it.id, r.w).addOn;      // add-on in use, so history reads exactly
   }
   r.done = true; r.at = now;
   const pr = recomputePR(s, it);
@@ -493,12 +505,12 @@ export function finish(s, now, { auto = false } = {}) {
     const done = rows.filter(r => r.done && Number(r.r) > 0 && (it.entry === 'none' || Number(r.w) > 0));
     done.forEach(r => { vol += setVolume(e, Number(r.w) || 0, Number(r.r)); });
     const prRow = done.find(r => r.pr);
-    if (prRow) { prs++; prList.push({ id: it.id, name: it.name, w: prRow.w, r: prRow.r, kind: prRow.pr }); }
+    if (prRow) { prs++; prList.push({ id: it.id, name: it.name, w: prRow.w, r: prRow.r, kind: prRow.pr, text: weightText(s, it.id, prRow.w, prRow.a) }); }
     if (!done.length) continue;
     // per-exercise history (merge if the same exercise shows up twice today)
     const arr = s.exHist[it.id] || (s.exHist[it.id] = []);
     const sameDay = arr.find(x => x.d === c.date && !!x.brk === brk);
-    const pairs = done.map(r => [Number(r.w) || 0, Number(r.r)]);
+    const pairs = done.map(r => it.equip === 'stack' ? [Number(r.w) || 0, Number(r.r), Number(r.a) || 0] : [Number(r.w) || 0, Number(r.r)]);
     if (sameDay) { sameDay.s.push(...pairs); if (prRow && !sameDay.pr) sameDay.pr = prRow.pr; }
     else arr.push(Object.assign({ d: c.date, s: pairs }, prRow ? { pr: prRow.pr } : {}, brk ? { brk: 1 } : {}));
     if (arr.length > 400) arr.splice(0, arr.length - 400);
@@ -521,8 +533,11 @@ export function finish(s, now, { auto = false } = {}) {
     const from0 = c.dropFrom && c.dropFrom[it.id];
     if (from0 != null && kind !== 'up' && nw < from0) { kind = 'down'; from = from0; }   // accepted a mid-exercise drop
     if (ses.ease && stored != null && kind !== 'down') nw = Math.max(nw, Number(stored));
-    if (kind === 'up') { earned.push({ id: it.id, name: it.name, from, to: nw }); up.push({ id: it.id, from, to: nw }); }
-    if (kind === 'down') { dropped.push({ id: it.id, name: it.name, from, to: nw }); dn.push({ id: it.id, from, to: nw }); }
+    const fa = stackSplit(s, it.id, used).addOn;                               // working weight: exact add-on
+    const tx = (w, a) => it.equip === 'stack' ? weightText(s, it.id, w, a) : fmtW(w);
+    const row = () => ({ id: it.id, name: it.name, from, to: nw, fromText: tx(from, from === used ? fa : undefined), toText: tx(nw, adv && adv.a != null ? adv.a : undefined) });
+    if (kind === 'up') { earned.push(row()); up.push({ id: it.id, from, to: nw }); }
+    if (kind === 'down') { dropped.push(row()); dn.push({ id: it.id, from, to: nw }); }
     s.weights[it.id] = nw;
   }
   const end = auto && lastAt ? lastAt : now;

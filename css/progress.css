@@ -53,3 +53,4 @@
 .msb{width:12px;height:12px;border-radius:3px;border:2px solid var(--ctrl);flex:none}
 .mslist li.done .msb{background:var(--good);border-color:var(--good)}
 .mslist .grow{flex:1}
+.exw-pin{display:inline-flex;align-items:baseline;gap:4px;justify-content:flex-end;white-space:nowrap}

@@ -7,11 +7,41 @@ import { EQUIP, EX } from '../../domain/program.js';
 import { dumbbell, sleeve, plateFace } from './gear.js';
 
 let rackScroll = 0, pickerId = null;
-let setupOpen = false, setupDraft = null;
+const ADDONS = [2.5, 5];
 
 const exName = (s, id) => (eq.exFor(s, id) || EX[id] || {}).name || '';
 const equipOf = (s, id) => (eq.exFor(s, id) || EX[id] || {}).equip;
 const emptyStart = (s, id) => (EQUIP[equipOf(s, id)] || {}).emptyStart || 0;
+
+/* ---------------- stack pin helpers ---------------- */
+export const isStack = id => eq.entryOf(id) === 'stack';
+function split(s, id, w){
+  if (w === '' || w == null) return { pin: null, addOn: 0 };
+  const sp = eq.stackSplit(s, id, Number(w));
+  return { pin: sp.pin, addOn: sp.addOn || 0 };
+}
+/** '70 + 2.5' for stacks, '40' otherwise (number as he reads it). */
+export function weightShort(s, id, w, a){
+  if (eq.weightShort) return eq.weightShort(s, id, w, a);
+  if (!isStack(id)) return fmtW(w);
+  const sp = split(s, id, w);
+  return sp.addOn ? fmtW(sp.pin) + ' + ' + fmtW(sp.addOn) : fmtW(sp.pin);
+}
+/** 'Pin 70 + 2.5' for stacks, '40' otherwise. */
+export const weightText = (s, id, w, a) => eq.weightText ? eq.weightText(s, id, w, a) : (isStack(id) ? 'Pin ' + weightShort(s, id, w) : fmtW(w));
+
+function pinRow(id, sp, empty, big){
+  return html`
+    <div class="pinrow${big ? ' big' : ''}">
+      <label class="pinread">
+        <span class="label">Pin</span>
+        <input class="pin-in tab" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false"
+          value="${empty ? '' : fmtW(sp.pin)}" data-change="pick:typePin" data-id="${id}" aria-label="Pin number">
+      </label>
+      <div class="addons" role="group" aria-label="Add-on">${ADDONS.map(a => html`
+        <button type="button" class="chipbtn" aria-pressed="${!empty && sp.addOn === a ? 'true' : 'false'}" data-act="pick:addon" data-id="${id}" data-a="${a}" ${empty ? raw('disabled') : ''}>+${fmtW(a)}</button>`)}</div>
+    </div>`;
+}
 
 /* ---------------- mini views ---------------- */
 export function mini(s, wv){
@@ -35,23 +65,25 @@ export function mini(s, wv){
       <span class="db-c">${dumbbell(nb.cur, { size: 'l', active: !empty })}</span>
       <span class="db-n">${nb.next != null ? dumbbell(nb.next, { size: 's' }) : ''}</span></span>`;
   } else if (entry === 'stack') {
-    const win = eq.stackWindow(s, id, w);
-    const plate = (n, cls) => n == null ? html`<span class="sp ${cls} none"></span>` :
-      html`<span class="sp ${cls}"><span class="pn">${fmtW(n)}</span><span class="hole"></span>${cls === 'pin' && !empty ? raw('<span class="pinrod"></span>') : ''}</span>`;
-    pic = html`<span class="mstack${empty ? ' empty' : ''}">${plate(win.above, 'above')}${plate(win.pin, 'pin')}${plate(win.below, 'below')}</span>`;
+    const sp = split(s, id, empty ? '' : w);
+    pic = html`<span class="mstack${empty ? ' empty' : ''}">
+      <span class="sp above"><span class="hole"></span></span>
+      <span class="sp pin"><span class="pn">${empty ? '' : fmtW(sp.pin)}</span><span class="hole"></span>${empty ? '' : raw('<span class="pinrod"></span>')}</span>
+      <span class="sp below"><span class="hole"></span></span></span>`;
   } else if (entry === 'plates') {
     const ld = eq.loadOf(s, id, w);
     pic = html`<span class="msleeve">${sleeve(ld.plates)}</span>`;
   }
-  const addOn = entry === 'stack' && !empty && d.addOn ? html`<p class="label wp-addon">+${fmtW(d.addOn)} add-on on</p>` : '';
+  const stack = entry === 'stack';
+  const label = empty ? 'Pick a weight' : 'Change weight, ' + (stack ? weightText(s, id, w) : (d.text || d.num + ' ' + d.label));
   return html`
   <section class="wp wp-${entry}${empty ? ' is-empty' : ''}" aria-label="Weight">
     <div class="wp-row">
       ${down}
-      <button type="button" class="wp-pic" data-act="pick:open" data-id="${id}" aria-label="${empty ? 'Pick a weight' : 'Change weight, ' + (d.text || d.num + ' ' + d.label)}">${pic}</button>
+      <button type="button" class="wp-pic" data-act="pick:open" data-id="${id}" aria-label="${label}">${pic}</button>
       ${up}
     </div>
-    <div class="wp-under" data-act="pick:open" data-id="${id}">${readout}${addOn}</div>
+    ${stack ? pinRow(id, split(s, id, empty ? '' : w), empty, false) : html`<div class="wp-under" data-act="pick:open" data-id="${id}">${readout}</div>`}
   </section>`;
 }
 
@@ -60,12 +92,12 @@ export function open(app, id){
   const s = app.state();
   pickerId = id;
   const entry = eq.entryOf(id);
-  setupOpen = false;
-  setupDraft = null;
   app.openSheet({
     id: 'pick-' + entry,
     render: () => renderSheet(app, id, entry),
     mount: el => mountSheet(el, app, id, entry),
+    focusSel: entry === 'stack' ? '.pin-in' : null,
+    onClose: () => app.render(),
   });
 }
 
@@ -87,8 +119,7 @@ function renderSheet(app, id, entry){
   else if (entry === 'plates') body = loaderBody(s, id, w);
   return html`
     <h2 class="sheet-title">${name}</h2>
-    ${entry === 'stack' ? html`<p class="label muted ps-sub">Pick the plate your pin is in</p>` : ''}
-    ${readout}
+    ${entry === 'stack' ? '' : readout}
     ${body}
     <div class="sheet-foot"><button type="button" class="btn ink" data-act="pick:done">Done</button></div>`;
 }
@@ -103,41 +134,13 @@ function rackBody(s, id, w){
   return html`<div class="rack" role="listbox" aria-label="Rack">${tier(rack.slice(0, half))}${tier(rack.slice(half))}</div>`;
 }
 
-/* stack: add-on chips at the top, whole stack column, setup */
+/* stack: type the pin number, add-on chips, his recent pins */
 function stackBody(s, id, w){
-  const prof = eq.stackProfile(s, id);
-  const split = w === '' ? { pin: null, addOn: 0 } : eq.stackSplit(s, id, w);
-  const plates = eq.stackPlates(s, id, w === '' ? undefined : w);
-  const chips = html`<div class="addons" role="group" aria-label="Add-on">${prof.addOns.map(a => html`
-    <button type="button" class="chipbtn" aria-pressed="${split.addOn === a ? 'true' : 'false'}" data-act="pick:addon" data-id="${id}" data-a="${a}" ${w === '' ? raw('disabled') : ''}>+${fmtW(a)}</button>`)}</div>`;
-  const col = html`<div class="stackcol" role="listbox" aria-label="Stack">${plates.map((p, i) => {
-    const sel = split.pin === p;
-    const near = w === '' && p === eq.snap(s, id, emptyStart(s, id), 'near');
-    const lifted = split.pin != null && p < split.pin;
-    return html`<button type="button" class="sp-row${sel ? ' sel' : ''}${lifted ? ' lifted' : ''}${near ? ' near' : ''}" role="option" aria-selected="${sel ? 'true' : 'false'}" data-act="pick:pin" data-id="${id}" data-p="${p}">
-      <span class="pn">${fmtW(p)}</span><span class="hole"></span>${sel ? raw('<span class="pinrod"></span>') : ''}</button>`;
-  })}</div>`;
-  return html`${chips}${col}${setupBody(s, id, prof)}`;
-}
-
-function setupBody(s, id, prof){
-  if (!setupOpen) return html`<button type="button" class="link ps-setup-link" data-act="pick:setup" data-id="${id}">Numbers don't match</button>`;
-  const dft = setupDraft || (setupDraft = { first: prof.first, step: prof.step });
-  const choices = EQUIP.stack.stepChoices;
-  const prev = [0, 1, 2, 3].map(k => fmtW(dft.first + k * dft.step));
-  return html`
-  <section class="ps-setup card" aria-label="Stack numbers">
-    <div class="ps-field"><span class="label">Top plate</span>
-      <div class="stepper"><button type="button" class="stepbtn" data-act="pick:setFirst" data-d="-1" aria-label="Lower top plate">${icon.minus}</button>
-      <output class="num-m tab">${fmtW(dft.first)}</output>
-      <button type="button" class="stepbtn" data-act="pick:setFirst" data-d="1" aria-label="Higher top plate">${icon.plus}</button></div></div>
-    <div class="ps-field"><span class="label">Then goes up by</span>
-      <div class="stepper"><button type="button" class="stepbtn" data-act="pick:setStep" data-d="-1" aria-label="Smaller jump" ${choices.indexOf(dft.step) <= 0 ? raw('disabled') : ''}>${icon.minus}</button>
-      <output class="num-m tab">${fmtW(dft.step)}</output>
-      <button type="button" class="stepbtn" data-act="pick:setStep" data-d="1" aria-label="Bigger jump" ${choices.indexOf(dft.step) >= choices.length - 1 ? raw('disabled') : ''}>${icon.plus}</button></div></div>
-    <div class="ps-prev" aria-label="Preview">${prev.map(n => html`<span class="sp mini"><span class="pn">${n}</span><span class="hole"></span></span>`)}</div>
-    <button type="button" class="btn type" data-act="pick:saveSetup" data-id="${id}">Save</button>
-  </section>`;
+  const sp = split(s, id, w);
+  const recent = (eq.recentPins ? eq.recentPins(s, id) : []).filter(p => p !== sp.pin).slice(0, 5);
+  return html`${pinRow(id, sp, w === '', true)}
+    ${recent.length ? html`<div class="chips recent" role="group" aria-label="Recent">${recent.map(p => html`
+      <button type="button" class="chipbtn" data-act="pick:pin" data-id="${id}" data-p="${p}">${fmtW(p)}</button>`)}</div>` : ''}`;
 }
 
 /* loader: sleeve, plate buttons, bar weight chips */
@@ -167,16 +170,13 @@ function mountSheet(el, app, id, entry){
       r.addEventListener('scroll', () => { rackScroll = r.scrollLeft; }, { passive: true });
     }
   }
-  if (entry === 'stack') {
-    const col = $('.stackcol', el), sel = $('.sp-row.sel', el) || $('.sp-row.near', el);
-    if (col && sel) col.scrollTop = sel.offsetTop - col.clientHeight / 2 + sel.clientHeight / 2;
-  }
+
 }
 
 function setW(app, id, w){
   app.update(s => session.setWeight(s, id, w));
   const d = eq.display(app.state(), id, w);
-  announce(d.text || (d.num + ' ' + d.label));
+  announce(isStack(id) ? weightText(app.state(), id, w) : (d.text || (d.num + ' ' + d.label)));
 }
 
 export const actions = {
@@ -187,40 +187,29 @@ export const actions = {
   set(d, el, e, app){ setW(app, d.id, Number(d.w)); },
   pin(d, el, e, app){
     const s = app.state(), w = cur(app, d.id);
-    const addOn = w === '' ? 0 : eq.stackSplit(s, d.id, w).addOn;
+    const addOn = split(s, d.id, w).addOn;
     setW(app, d.id, Number(d.p) + addOn);
   },
   addon(d, el, e, app){
     const s = app.state(), w = cur(app, d.id);
     if (w === '') return;
-    const sp = eq.stackSplit(s, d.id, w), a = Number(d.a);
+    const sp = split(s, d.id, w), a = Number(d.a);
     const next = sp.addOn === a ? 0 : a;
     app.update(st => { eq.setStackAddOn(st, d.id, next); session.setWeight(st, d.id, sp.pin + next); });
     announce(next ? '+' + fmtW(next) + ' add-on on' : 'Add-on off');
   },
-  setup(d, el, e, app){ setupOpen = true; setupDraft = null; app.rerenderSheet(); },
-  setFirst(d, el, e, app){
-    // top plate moves in small fixed steps, independent of the jump; never below 2.5
-    const inc = setupDraft.step % 5 === 0 ? 5 : 2.5;
-    const next = Math.round((setupDraft.first + Number(d.d) * inc) / inc) * inc;
-    setupDraft.first = Math.min(200, Math.max(inc === 5 ? 5 : 2.5, Math.round(next * 100) / 100));
-    app.rerenderSheet();
-  },
-  setStep(d, el, e, app){
-    const c = EQUIP.stack.stepChoices; const i = Math.min(c.length - 1, Math.max(0, c.indexOf(setupDraft.step) + Number(d.d)));
-    setupDraft.step = c[i]; app.rerenderSheet();
-  },
-  saveSetup(d, el, e, app){
-    const dft = setupDraft;
-    const w = cur(app, d.id);
-    app.update(s => {
-      eq.setStackProfile(s, d.id, { first: dft.first, step: dft.step });
-      if (w === '') return;
-      // setStackProfile keeps the exact weight (145 = pin 140 + 5 on a 10 lb stack)
-      session.setWeight(s, d.id, eq.snap(s, d.id, w, 'near'));
-    });
-    setupOpen = false; setupDraft = null; app.rerenderSheet();
-    const b = document.querySelector('.sheet .sheet-body'); if (b) b.scrollTop = 0;
+  typePin(d, el, e, app){
+    const v = parseFloat(String(el.value).replace(',', '.').replace(/[^0-9.]/g, ''));
+    const s = app.state(), w = cur(app, d.id);
+    if (!(v > 0) || v > 2000) { el.value = w === '' ? '' : fmtW(split(s, d.id, w).pin); return; }
+    const addOn = w === '' ? 0 : split(s, d.id, w).addOn;
+    const next = Math.round((v + addOn) * 100) / 100;
+    // no re-render here: the tap that blurred the field (Log set, Done, +/-) must still land
+    app.quiet(st => { eq.setStackAddOn(st, d.id, addOn); session.setWeight(st, d.id, next); });
+    el.value = fmtW(v);
+    for (const n of document.querySelectorAll('.mstack .sp.pin .pn')) n.textContent = fmtW(v);
+    for (const b of document.querySelectorAll(`.pinrow [data-act="pick:addon"], .wp [data-act="pick:up"], .wp [data-act="pick:down"]`)) b.disabled = false;
+    announce(weightText(app.state(), d.id, next));
   },
   load(d, el, e, app){
     const s = app.state(), w = cur(app, d.id);

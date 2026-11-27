@@ -81,6 +81,8 @@ export function init({ storage: st, now = Date.now() } = {}) {
   if (from < 3) {
     if (rawGet(BACKUP_KEY) == null) { try { rawSet(BACKUP_KEY, raw); } catch (e) {} }
     snapshot('migration', parsed);
+  } else if (!(parsed.fix && parsed.fix.pin1)) {
+    snapshot('pin-fix', parsed);                  // v3.0.0 state: snapshot before stack weights are halved
   }
   const next = migrate(parsed, { now });
   const problems = lossless(parsed, next);

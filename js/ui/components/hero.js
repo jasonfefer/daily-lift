@@ -1,4 +1,5 @@
-// Hero canvases: paint the 2D SVG first, then mount 3D from lift3d.js after first paint when supported.
+// Hero canvases: when 3D is likely, the 2D SVG stays hidden and the 3D model fades in on its own.
+// The 2D drawing shows only if 3D isn't supported, fails, or isn't ready within WAIT_MS.
 // The handle lives on the [data-keep] element (el._handle) so it survives re-renders; main.js disposes it.
 import { barbellSVG, barbellLabel, bottleSVG, updateBottleSVG, bottleLabel } from '../../lift2d.js';
 import { reducedMotion, theme } from '../dom.js';
@@ -11,7 +12,24 @@ function load3d(){
 }
 /** Call inside the Finish tap so iOS lets the 3D thud play later. */
 export function unlockAudio3d(){ try { m3d && m3d.unlockAudio && m3d.unlockAudio(); } catch {} }
-const afterPaint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+const WAIT_MS = 2000;
+/** Cheap guess before lift3d.js has loaded: is 3D worth waiting for? */
+function expect3d(){
+  if (m3d) { try { return !!m3d.supported(); } catch { return false; } }
+  try { if (sessionStorage.getItem('dailyLift.3dSlow') === '1') return false; } catch {}
+  return typeof window.WebGLRenderingContext !== 'undefined';
+}
+/** Hide the 2D box while 3D loads; reveal it if 3D doesn't arrive in time. Returns { ok(), give() }. */
+function holdFor3d(svgBox){
+  let settled = false;
+  svgBox.classList.add('wait');
+  const t = setTimeout(() => { if (!settled) { settled = true; svgBox.classList.remove('wait'); } }, WAIT_MS);
+  return {
+    late: () => settled,
+    done(){ settled = true; clearTimeout(t); },
+    give(){ settled = true; clearTimeout(t); svgBox.classList.remove('wait'); },
+  };
+}
 
 function addCanvas(el){
   const c = document.createElement('canvas');
@@ -67,21 +85,23 @@ export function barbell(el, opts){
     if (three) { try { three.dispose(); } catch {} three = null; }
     if (canvas) { canvas.remove(); canvas = null; }
     o.hold = null;
-    svgBox.classList.remove('under'); paint2d(null);
+    svgBox.classList.remove('under', 'wait'); paint2d(null);
   }
 
   (async () => {
-    if (o.no3d) return;
-    await afterPaint();
+    if (o.no3d || !expect3d()) return;
+    const hold = holdFor3d(svgBox);
     const m = await load3d();
-    if (!m || disposed || !m.supported || !m.supported()) return;
+    if (!m || disposed || !m.supported || !m.supported() || hold.late()) { hold.give(); return; }
     canvas = addCanvas(el);
     try {
       three = m.mountBarbell(canvas, { ...strip(o), slowGuard: !window.__lift3dNoSlowGuard, theme: theme(), reducedMotion: reducedMotion(),
         onPlateTap: d => o.onPlateTap && o.onPlateTap(d), onFallback: () => { three = null; fallback(); } });
-    } catch (err) { console.warn(err); fallback(); return; }
+    } catch (err) { console.warn(err); hold.give(); fallback(); return; }
     await three.ready;
-    if (!three || disposed) return;
+    if (!three || disposed) { hold.give(); return; }
+    if (hold.late()) { fallback(); return; }   // 2D is already showing: keep it, no swap
+    hold.done();
     canvas.classList.add('in'); svgBox.classList.add('under');
     if (o.onReady) o.onReady(h);
   })();
@@ -119,18 +139,21 @@ export function bottle(el, opts){
   function fallback(){
     if (three) { try { three.dispose(); } catch {} three = null; }
     if (canvas) { canvas.remove(); canvas = null; }
-    svgBox.classList.remove('under');
+    svgBox.classList.remove('under', 'wait');
   }
   (async () => {
-    await afterPaint();
+    if (!expect3d()) return;
+    const hold = holdFor3d(svgBox);
     const m = await load3d();
-    if (!m || disposed || !m.supported || !m.supported() || !m.mountBottle) return;
+    if (!m || disposed || !m.supported || !m.supported() || !m.mountBottle || hold.late()) { hold.give(); return; }
     canvas = addCanvas(el);
     try {
       three = m.mountBottle(canvas, { slowGuard: !window.__lift3dNoSlowGuard, count: o.count, goal: o.goal, oz: o.oz, pace: o.pace, theme: theme(), reducedMotion: reducedMotion(), onFallback: () => { three = null; fallback(); } });
-    } catch (err) { console.warn(err); fallback(); return; }
+    } catch (err) { console.warn(err); hold.give(); fallback(); return; }
     await three.ready;
-    if (!three || disposed) return;
+    if (!three || disposed) { hold.give(); return; }
+    if (hold.late()) { fallback(); return; }
+    hold.done();
     canvas.classList.add('in'); svgBox.classList.add('under');
   })();
   return h;

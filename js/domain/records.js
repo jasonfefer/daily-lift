@@ -1,7 +1,7 @@
 // Records: PRs, exercise history queries, progress, milestones, Monday recap. Pure (MUT functions mutate the given state).
 import { EX, PEAKS } from './program.js';
 import { addDays, weekStart, dowOf, shortDate, fmtNum, fmtW } from '../core/dates.js';
-import { display } from './equipment.js';
+import { display, weightText, weightShort } from './equipment.js';
 import { weekData, weekRun, isBreak } from './schedule.js';
 
 const sessionsOf = (s, id) => ((s.exHist && s.exHist[id]) || []).filter(e => !e.brk && Array.isArray(e.s) && e.s.length);
@@ -30,10 +30,15 @@ export function prForSets(s, id, rows, bottom) {
     }
     if (cand && better(cand, best)) best = cand;
   });
-  return best ? { i: best.i, kind: best.kind, w: best.w, r: best.r } : null;
+  return best ? Object.assign({ i: best.i, kind: best.kind, w: best.w, r: best.r, id }, rows[best.i].a != null ? { a: rows[best.i].a } : {}) : null;
 }
 
-export const prLabel = pr => !pr ? '' : pr.kind === 'weight' ? `Heaviest yet: ${fmtW(pr.w)} lb` : `Most reps at ${fmtW(pr.w)}: ${pr.r}`;
+export function prLabel(pr, s) {
+  if (!pr) return '';
+  const stack = pr.id && EX[pr.id] && EX[pr.id].equip === 'stack';
+  const w = stack ? weightText(s || {}, pr.id, pr.w, pr.a) : fmtW(pr.w);
+  return pr.kind === 'weight' ? `Heaviest yet: ${w}${stack ? '' : ' lb'}` : `Most reps at ${w}: ${pr.r}`;
+}
 
 /* ---------------- totals, series ---------------- */
 export function totals(s) {
@@ -45,14 +50,15 @@ export function series(s, id) {
   for (const e of sessionsOf(s, id)) {
     const w = Math.max(...e.s.map(x => Number(x[0]) || 0));
     const prevW = out.length ? out[out.length - 1].w : null;
-    out.push({ d: e.d, w, r: e.s.filter(x => Number(x[0]) === w).map(x => Number(x[1])), pr: !!e.pr, step: prevW == null ? null : w > prevW ? 'up' : w < prevW ? 'down' : null });
+    const top = e.s.find(x => Number(x[0]) === w);
+    out.push({ d: e.d, w, a: top && top[2] != null ? top[2] : undefined, r: e.s.filter(x => Number(x[0]) === w).map(x => Number(x[1])), pr: !!e.pr, step: prevW == null ? null : w > prevW ? 'up' : w < prevW ? 'down' : null });
   }
   return out;
 }
 
 function bestSet(s, id) {
   let best = null;
-  for (const e of sessionsOf(s, id)) for (const [w, r] of e.s) if (!best || w > best[0] || (w === best[0] && r > best[1])) best = [Number(w), Number(r)];
+  for (const e of sessionsOf(s, id)) for (const [w, r, a] of e.s) if (!best || w > best[0] || (w === best[0] && r > best[1])) best = [Number(w), Number(r), a];
   return best;
 }
 
@@ -62,10 +68,12 @@ export function exerciseSheet(s, id) {
   const cur = s.weights[id] != null ? s.weights[id] : (pts.length ? pts[pts.length - 1].w : null);
   const d = display(s, id, cur);
   const b = bestSet(s, id);
-  const sub = [cur != null ? `${d.num} ${d.label}`.trim() : '', b ? `best ${fmtW(b[0])} x ${b[1]}` : ''].filter(Boolean).join(' · ');
+  const stack = e.equip === 'stack';
+  const sub = [cur != null ? (stack ? weightText(s, id, cur) : `${d.num} ${d.label}`.trim()) : '', b ? `best ${stack ? weightText(s, id, b[0], b[2]) : fmtW(b[0])} x ${b[1]}` : ''].filter(Boolean).join(' · ');
   const rows = sessionsOf(s, id).slice(-6).reverse().map(x => {
     const w = Math.max(...x.s.map(y => Number(y[0]) || 0));
-    return { date: shortDate(x.d), w: fmtW(w), reps: x.s.map(y => y[1]).join(', '), pr: !!x.pr };
+    const top = x.s.find(y => Number(y[0]) === w);
+    return { date: shortDate(x.d), w: weightShort(s, id, w, top && top[2]), reps: x.s.map(y => y[1]).join(', '), pr: !!x.pr };
   });
   return { id, name: e.name, sub, points: pts, rows, single: pts.length === 1 ? '1 session so far' : null };
 }
@@ -78,7 +86,7 @@ export function exerciseList(s) {
     if (!pts.length) continue;
     const cur = s.weights[id] != null ? Number(s.weights[id]) : pts[pts.length - 1].w;
     const delta = Math.round((cur - pts[0].w) * 100) / 100;
-    out.push({ id, name: EX[id].name, cur, curText: fmtW(cur), spark: [...pts.map(p => p.w), cur].slice(-8), delta,
+    out.push({ id, name: EX[id].name, cur, curText: weightText(s, id, cur), curShort: weightShort(s, id, cur), spark: [...pts.map(p => p.w), cur].slice(-8), delta,
       deltaText: delta > 0 ? `+${fmtW(delta)}` : delta < 0 ? `−${fmtW(-delta)}` : '', last: pts[pts.length - 1].d });
   }
   return out.sort((a, b) => a.last < b.last ? 1 : a.last > b.last ? -1 : a.name < b.name ? -1 : 1);

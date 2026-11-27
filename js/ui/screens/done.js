@@ -3,6 +3,7 @@ import { html, fmtN, fmtW, $ } from '../dom.js';
 import * as schedule from '../../domain/schedule.js';
 import { TYPE } from '../../domain/program.js';
 import { barbell } from '../components/hero.js';
+import { weightText, weightShort, isStack } from '../components/weightPicker.js';
 
 let celebrated = null;
 
@@ -15,9 +16,16 @@ export function render(s, app){
   if (!sc) return html`<div class="screen"></div>`;
   const ty = TYPE[sc.type] || TYPE.A;
   const rows = [];
-  for (const p of sc.prList || []) rows.push(html`<li><span class="k pr">PR</span><span>${p.name}<span class="pk label muted">${p.kind === 'weight' ? 'heaviest' : 'most reps at ' + fmtW(p.w)}</span></span><span class="v">${fmtW(p.w)} x ${p.r}</span></li>`);
-  for (const u of sc.earned || []) rows.push(html`<li><span class="k up">Up</span><span>${u.name}</span><span class="v">${fmtW(u.from)} to ${fmtW(u.to)}</span></li>`);
-  for (const u of sc.dropped || []) rows.push(html`<li><span class="k">Down</span><span>${u.name}</span><span class="v">${fmtW(u.from)} to ${fmtW(u.to)}</span></li>`);
+  const wt = (id, w) => weightText(s, id, w);
+  const span = (id, a, b) => isStack(id) ? 'Pin ' + weightShort(s, id, a) + ' to ' + weightShort(s, id, b) : fmtW(a) + ' to ' + fmtW(b);
+  const wa = (id, w, a) => weightText(s, id, w, a);
+  const move = u => u.fromText && u.toText ? u.fromText + ' to ' + u.toText : span(u.id, u.from, u.to);
+  for (const p of sc.prList || []) {
+    const t = p.text || wa(p.id, p.w, p.a);
+    rows.push(html`<li><span class="k pr">PR</span><span>${p.name}<span class="pk label muted">${p.kind === 'weight' ? 'heaviest' : 'most reps at ' + t}</span></span><span class="v">${t + ' x ' + p.r}</span></li>`);
+  }
+  for (const u of sc.earned || []) rows.push(html`<li><span class="k up">Up</span><span>${u.name}</span><span class="v">${move(u)}</span></li>`);
+  for (const u of sc.dropped || []) rows.push(html`<li><span class="k">Down</span><span>${u.name}</span><span class="v">${move(u)}</span></li>`);
   for (const m of sc.newMs || []) rows.push(html`<li><span class="k ms">Milestone</span><span>${m.title}</span><span class="v"></span></li>`);
   const prs = sc.prs || 0;
   return html`

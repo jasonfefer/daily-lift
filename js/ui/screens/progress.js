@@ -5,6 +5,7 @@ import * as session from '../../domain/session.js';
 import { heatmap } from '../components/heatmap.js';
 import { sparkline } from '../components/trendChart.js';
 import * as exerciseSheet from './exerciseSheet.js';
+import { isStack, weightShort } from '../components/weightPicker.js';
 
 let selWeek = null;
 
@@ -52,7 +53,7 @@ export function render(s, app){
       <ul class="exrows">${list.map(x => html`
         <li><button type="button" class="exrow" data-act="progress:ex" data-id="${x.id}">
           <span class="exn">${x.name}</span>
-          <span class="exw num-m tab">${x.curText || fmtW(x.cur)}</span>
+          ${isStack(x.id) ? exPin(s, x) : html`<span class="exw num-m tab">${x.curText || fmtW(x.cur)}</span>`}
           ${sparkline(x.spark)}
           <span class="exd label tab${x.delta > 0 ? ' up' : ''}">${x.deltaText || ''}</span>
         </button></li>`)}
@@ -65,6 +66,12 @@ export function render(s, app){
       <p class="prow static"><span class="label grow">Water goal hit</span><span class="label tab">${wd.hit} of ${wd.of} days</span></p>
     </section>
   </div>`;
+}
+
+function exPin(s, x){
+  const short = x.curShort || weightShort(s, x.id, x.cur);
+  const [pin, add] = short.split(' + ');
+  return html`<span class="exw exw-pin tab" aria-label="Pin ${short}"><span class="label muted">Pin</span><span class="num-m">${pin}</span>${add ? html`<span class="label">+${add}</span>` : ''}</span>`;
 }
 
 export function mount(root){

@@ -1,14 +1,15 @@
 // Set rows: 64px rows, label / reps stepper / result slot. Current row bordered in the day color.
 import { html, raw, icon, fmtW } from '../dom.js';
+import { weightText } from './weightPicker.js';
 
-export function setRows(vm){
+export function setRows(vm, s){
   const u = vm.item.u;
   const abs = vm.item.kind === 'abs';
   const out = [];
   if (vm.warm) out.push(html`
     <div class="setrow warm${vm.warm.done ? ' done' : ''}">
       <span class="sl label">Warm-up</span>
-      <span class="sw tab">${fmtW(vm.warm.w)} x ${vm.warm.r}</span>
+      <span class="sw tab">${s ? weightText(s, vm.item.id, vm.warm.w) : fmtW(vm.warm.w)} x ${vm.warm.r}</span>
       <button type="button" class="slot ${vm.warm.done ? 'logged' : 'ghostbtn'}" data-act="workout:warm" data-u="${u}" aria-label="Warm-up done" aria-pressed="${vm.warm.done ? 'true' : 'false'}">
         ${vm.warm.done ? html`${icon.check}<span>Done</span>` : 'Done'}</button>
     </div>`);

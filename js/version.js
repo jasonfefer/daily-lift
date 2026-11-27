@@ -1,5 +1,5 @@
 // App version. Must match VERSION in sw.js and <meta name="app-version"> in index.html.
-export const VERSION = '3.0.0';
+export const VERSION = '3.0.1';
 
 let reg = null, busyFn = () => false, reloading = false, pendingReload = false;
 

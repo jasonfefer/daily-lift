@@ -81,7 +81,7 @@ export function render(s, app){
     ${vm.last && it.kind !== 'abs' ? (vm.last.sets && vm.last.sets.length ? html`
       <button type="button" class="lastrow" data-act="workout:trend" data-id="${it.id}">
         <span class="label">${vm.last.text}</span>${icon.chev}</button>` : html`<p class="lastrow"><span class="label">${vm.last.text}</span></p>`) : ''}
-    <div class="sets">${setRows(vm)}</div>
+    <div class="sets">${setRows(vm, s)}</div>
     ${showEnd ? endCard(vm.end) : ''}
     ${vm.canAddSet ? html`<button type="button" class="addset" data-act="workout:addSet" data-u="${it.u}">Add a set</button>` : ''}
   </div>`;
@@ -146,7 +146,11 @@ function step(app){
       app.feedback.restEnd();
       announce(tv.kind === 'tread' ? 'Warm-up done.' : 'Rest over. ' + (tv.endText || '').replace(/^Go\. /, ''));
     }
-    app.render();
+    const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('.pin-in');
+    if (typing) {
+      // don't wipe what he is typing; refresh the bar once the field is done
+      document.activeElement.addEventListener('blur', () => setTimeout(() => { if (document.body.dataset.view === 'workout') app.render(); }, 350), { once: true });
+    } else app.render();
     if (tv.state === 'over') { const b = document.getElementById('mainbtn'); b && b.classList.add('flash'); }
     if (tv.state === 'idle') stopLoop();
     return;
@@ -159,7 +163,7 @@ function step(app){
     return;
   }
   const r = document.getElementById('rest');
-  if (!r) return app.render();
+  if (!r) { if (!(document.activeElement && document.activeElement.matches && document.activeElement.matches('.pin-in'))) app.render(); return; }
   const tt = r.querySelector('.rest-t'); if (tt) tt.textContent = tv.text;
   const fi = r.querySelector('.rest-track i'); if (fi) fi.style.transform = `scaleX(${remain(tv)})`;
   r.classList.toggle('last10', tv.left <= 10);

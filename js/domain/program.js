@@ -20,8 +20,9 @@ export const EQUIP = {
           rack:[5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120]},
   db1:   {label:'One dumbbell', unit:'lb, one dumbbell', entry:'rack', store:'one', step:5, min:5, emptyStart:20, volMult:1,
           rack:[5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,35,40,45,50,55,60,65,70,75,80]},
-  stack: {label:'Cable or machine', unit:'at the pin', entry:'stack', store:'printed', step:5, min:5, emptyStart:30, volMult:1,
-          stepChoices:[5,7.5,10,12.5,15,20], addOns:[2.5,5,7.5]},
+  // v3.0.1: his pin stacks print a per-side number, so a pin counts as 2x for pounds moved (overridable per exercise: countsAs).
+  stack: {label:'Cable or machine', unit:'at the pin', entry:'stack', store:'printed', step:5, min:2.5, emptyStart:15, volMult:2,
+          stepChoices:[5,7.5,10,12.5,15,20], addOns:[2.5,5]},
   plates:{label:'Plate-loaded machine', unit:'lb per side', entry:'plates', store:'perSide', step:5, min:0, emptyStart:25, volMult:2,
           plateSet:[45,35,25,10,5,2.5]},
   smith: {label:'Smith machine', unit:'lb per side', entry:'plates', store:'perSide', step:2.5, min:0, emptyStart:25, volMult:2,
@@ -166,7 +167,7 @@ export function stepFor(ex){
   return Number(ex.stackStep) > 0 ? Number(ex.stackStep) : (Number(ex.step) > 0 ? Number(ex.step) : q.step);
 }
 
-export function setVolume(ex, w, r){ const q = EQUIP[ex.equip]; return (q ? q.volMult : 1) * w * r; }
+export function setVolume(ex, w, r){ const q = EQUIP[ex.equip]; const m = Number(ex.countsAs) > 0 ? Number(ex.countsAs) : (q ? q.volMult : 1); return m * w * r; }
 
 /*
  nextWeight(exercise, sessionSets, phaseTop, phaseBottom, currentWeight)

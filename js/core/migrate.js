@@ -72,9 +72,60 @@ export function migrate(input, opts = {}) {
     if (!same && (!arr.length || !d || d > arr[arr.length - 1].d)) arr.push(exact ? { d, s: sets } : { d, s: sets, inf: 1 });
   }
 
+  pinFix(s);
+
   s.meta = Object.assign({}, isObj(s.meta) ? s.meta : {}, { schema: SCHEMA });
   if (from < 3 && !s.meta.migratedFrom) { s.meta.migratedFrom = from; s.meta.migratedAt = now; }
   s.v = SCHEMA;
+  return s;
+}
+
+/* v3.0.1 one-time fix (flag fix.pin1): his pin stacks print a PER-SIDE number and he typed the doubled total.
+ Halve every stored stack weight so the app holds the pin number he sees. log[].vol is never touched
+ (pounds moved stay real; stack volume now counts pin x 2). Idempotent through the flag. Mutates s. */
+const r2 = x => Math.round(x * 100) / 100;
+const STACK_NAMES = new Set([...STACK].map(id => EX[id].name));
+export function pinFix(s) {
+  if (!isObj(s)) return s;
+  if (isObj(s.fix) && s.fix.pin1) return s;
+  const h2 = x => (typeof x === 'number' && isFinite(x)) ? r2(x / 2) : (typeof x === 'string' && x !== '' && isFinite(Number(x)) ? r2(Number(x) / 2) : x);
+  const isStackRow = o => o && ((o.id && STACK.has(o.id)) || (!o.id && o.name && STACK_NAMES.has(o.name)));
+  const addOns = EQUIP.stack.addOns;
+  if (isObj(s.weights)) for (const id of Object.keys(s.weights)) if (STACK.has(id)) s.weights[id] = h2(s.weights[id]);
+  if (isObj(s.hist)) for (const [id, h] of Object.entries(s.hist)) {
+    if (!STACK.has(id) || !isObj(h)) continue;
+    if (Array.isArray(h.last)) for (const x of h.last) if (x) x.w = h2(x.w);
+    if (isObj(h.best) && h.best.e1 != null) h.best.e1 = h2(h.best.e1);
+    if (h.topW != null) h.topW = h2(h.topW);
+  }
+  if (isObj(s.exHist)) for (const [id, arr] of Object.entries(s.exHist)) {
+    if (!STACK.has(id) || !Array.isArray(arr)) continue;
+    for (const e of arr) if (e && Array.isArray(e.s)) e.s = e.s.map(p => Array.isArray(p) ? [h2(p[0]), p[1]] : p);
+  }
+  if (isObj(s.machines)) for (const [id, m] of Object.entries(s.machines)) {
+    if (!STACK.has(id) || !isObj(m)) continue;
+    for (const k of ['first', 'step', 'addOn']) if (m[k] != null) m[k] = h2(m[k]);
+    if (m.addOn != null && !addOns.includes(m.addOn)) delete m.addOn;
+    delete m.count; delete m.plates;
+  }
+  const c = s.current;
+  if (isObj(c)) {
+    if (isObj(c.w)) for (const id of Object.keys(c.w)) if (STACK.has(id)) c.w[id] = h2(c.w[id]);
+    if (isObj(c.dropFrom)) for (const id of Object.keys(c.dropFrom)) if (STACK.has(id)) c.dropFrom[id] = h2(c.dropFrom[id]);
+    const items = (c.session && Array.isArray(c.session.items)) ? c.session.items : [];
+    if (isObj(c.sets)) for (const it of items) if (it && STACK.has(it.id) && Array.isArray(c.sets[it.u])) for (const r of c.sets[it.u]) if (isObj(r) && r.w != null) r.w = h2(r.w);
+  }
+  const lf = s.lastFinish;
+  if (isObj(lf)) for (const k of ['earned', 'dropped', 'prList']) if (Array.isArray(lf[k])) for (const x of lf[k]) if (isStackRow(x)) { if ('from' in x) x.from = h2(x.from); if ('to' in x) x.to = h2(x.to); if ('w' in x) x.w = h2(x.w); }
+  if (Array.isArray(s.log)) for (const e of s.log) for (const k of ['up', 'dn']) if (e && Array.isArray(e[k])) for (const x of e[k]) if (isStackRow(x)) { x.from = h2(x.from); x.to = h2(x.to); }
+  // Remember the add-on his halved working weight implies (145 -> 72.5 = Pin 70 + 2.5), unless one is already set.
+  if (isObj(s.weights)) for (const id of Object.keys(s.weights)) {
+    if (!STACK.has(id) || typeof s.weights[id] !== 'number') continue;
+    const rem = r2(s.weights[id] % 5);
+    const m = s.machines[id] || (s.machines[id] = {});
+    if (m.addOn == null && addOns.includes(rem)) m.addOn = rem;
+  }
+  s.fix = Object.assign({}, isObj(s.fix) ? s.fix : {}, { pin1: 1 });
   return s;
 }
 
@@ -82,6 +133,15 @@ export function migrate(input, opts = {}) {
 export function lossless(v2, v3) {
   const problems = [];
   if (!isObj(v2)) return problems;
+  if (!(isObj(v2.fix) && v2.fix.pin1) && isObj(v3) && isObj(v3.fix) && v3.fix.pin1) {
+    v2 = clone(v2);
+    if (v2.exHist !== undefined && !isObj(v2.exHist)) delete v2.exHist;
+    if (v2.machines !== undefined && !isObj(v2.machines)) delete v2.machines;
+    if (!isObj(v2.machines) && isObj(v2.weights)) v2.machines = {};
+    pinFix(v2);
+    // keys pinFix itself added to a v2 state are not his data
+    for (const k of ['fix']) delete v2[k];
+  }
   for (const k of Object.keys(v2)) {
     if (k === 'v') continue;
     if (k === 'log') {
@@ -99,7 +159,7 @@ export function lossless(v2, v3) {
 }
 
 // v3-only keys may legitimately grow on any load (e.g. exHist gains a session that v2 code logged after a rollback).
-const V3_KEYS = new Set(['exHist', 'breaks', 'waterLog', 'gear', 'machines', 'prefs', 'meta', 'recapSeen']);
+const V3_KEYS = new Set(['exHist', 'breaks', 'waterLog', 'gear', 'machines', 'prefs', 'meta', 'recapSeen', 'fix']);
 function grew(a, b) {
   if (Array.isArray(a)) return Array.isArray(b) && a.every(x => b.some(y => kept(x, y)));
   if (isObj(a)) return isObj(b) && Object.keys(a).every(k => k === 'migratedAt' || grew(a[k], b[k]));

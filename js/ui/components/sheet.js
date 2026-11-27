@@ -37,8 +37,15 @@ export function openSheet(opts){
     opts.mount && opts.mount(sheet, s);
   }
   rerender();
+  // focus a field right away (inside the tap) so iOS raises the keyboard
+  const field = opts.focusSel && sheet.querySelector(opts.focusSel);
+  if (field) { field.focus({ preventScroll: true }); try { field.select(); } catch {} }
 
-  requestAnimationFrame(() => { scrim.classList.add('in'); const t = sheet.querySelector('.sheet-title'); (t || sheet).focus({ preventScroll: true }); });
+  requestAnimationFrame(() => {
+    scrim.classList.add('in');
+    if (field && document.activeElement === field) return;
+    const t = sheet.querySelector('.sheet-title'); (t || sheet).focus({ preventScroll: true });
+  });
 
   const dismiss = opts.dismissable !== false;
   scrim.addEventListener('click', e => { if (e.target === scrim && dismiss) closeSheet(); });

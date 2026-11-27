@@ -21,7 +21,6 @@
 .wp-under{text-align:center;cursor:pointer}
 .wp-read{display:flex;align-items:baseline;justify-content:center;gap:8px;flex-wrap:wrap}
 .wp-read .num-l{color:var(--ink)}
-.wp-addon{color:var(--type);margin-top:2px}
 .wp.is-empty .wp-pic{opacity:.45}
 
 .mrack{display:grid;grid-template-columns:26% 48% 26%;align-items:center;width:100%}
@@ -57,7 +56,7 @@
 
 /* set rows */
 .sets{display:flex;flex-direction:column;gap:var(--s2)}
-.setrow{scroll-margin-top:12px;scroll-margin-bottom:calc(var(--bar-h) + 16px);min-height:64px;display:grid;grid-template-columns:64px 1fr 108px;align-items:center;gap:var(--s2);
+.setrow{scroll-margin-top:12px;scroll-margin-bottom:calc(var(--bar-h) + 16px);min-height:64px;display:grid;grid-template-columns:52px auto minmax(0,1fr);align-items:center;gap:var(--s2);
   background:var(--surface);border:1px solid var(--line);border-radius:var(--r-ctrl);padding:6px 8px 6px 14px;transition:border-color var(--t-state),background var(--t-state)}
 .setrow.current{border:2px solid var(--type);padding:5px 7px 5px 13px}
 .setrow.done{background:color-mix(in srgb, var(--type) 8%, var(--surface))}
@@ -65,10 +64,11 @@
 .setrow .sl{white-space:nowrap}
 .setrow.warm{min-height:56px;background:transparent;border-style:dashed;border-color:var(--ctrl)}
 .setrow.warm .sw{font-weight:600;color:var(--muted);text-align:center}
-.reps{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:4px}
+.reps{display:grid;grid-template-columns:44px 52px 44px;align-items:center;gap:4px}
 .reps .rv{text-align:center}
 .presc{text-align:center}
-.slot{min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;border-radius:10px;padding:0 6px;font-weight:600;font-size:15px;white-space:nowrap}
+.slot{min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:5px;border-radius:10px;padding:0 4px;font-weight:600;font-size:15px;white-space:nowrap;min-width:0}
+.setrow.done .slot{font-size:14px}
 .slot svg{width:18px;height:18px;color:var(--type)}
 .slot.logged{color:var(--ink)}
 .slot.ghostbtn{justify-content:center;border:1.5px solid var(--ctrl)}
@@ -172,3 +172,19 @@
 .slist .k.up::before,.slist .k.ms::before{background:var(--good)}
 .slist .pk{display:block;font-size:14px;margin-top:2px}
 .slist .v{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* pin entry (stacks show the number printed at the pin) */
+.pinrow{display:flex;align-items:center;justify-content:center;gap:var(--s3);flex-wrap:wrap;margin-top:4px}
+.pinread{display:flex;align-items:baseline;gap:8px;cursor:text}
+.pin-in{width:3.2ch;min-width:96px;max-width:150px;height:60px;padding:0 6px;text-align:center;border:0;border-bottom:2px solid var(--ctrl);border-radius:0;background:transparent;color:var(--ink);
+  font-family:var(--display);font-weight:800;font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.pin-in:focus{border-bottom-color:var(--type);outline:none;background:color-mix(in srgb, var(--type) 6%, transparent)}
+.pinrow .addons{gap:var(--s2)}
+.pinrow.big{flex-direction:column;gap:var(--s4)}
+.pinrow.big .pin-in{font-size:76px;height:84px;min-width:140px;max-width:200px}
+.recent{justify-content:center}
+.recent .chipbtn{min-width:72px;font-family:var(--display);font-weight:800;font-size:22px}
+.mstack .sp.above,.mstack .sp.below{padding-left:0}
+.setrow.warm{grid-template-columns:auto 1fr auto}
+.slot.ghostbtn{min-width:96px}
+.setrow .presc{padding:0 4px}

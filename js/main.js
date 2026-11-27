@@ -146,6 +146,7 @@ document.addEventListener('click', e => {
   dispatch(e, el);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('input[type=text][data-change]')) { e.preventDefault(); e.target.blur(); return; }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const el = e.target.closest && e.target.closest('[role=button][data-act]');
   if (!el || el.tagName === 'BUTTON') return;
