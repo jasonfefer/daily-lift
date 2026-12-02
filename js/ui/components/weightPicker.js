@@ -4,10 +4,10 @@ import { html, raw, icon, fmtW, $, announce } from '../dom.js';
 import * as eq from '../../domain/equipment.js';
 import * as session from '../../domain/session.js';
 import { EQUIP, EX } from '../../domain/program.js';
+import * as gym from '../../domain/gym.js';
 import { dumbbell, sleeve, plateFace } from './gear.js';
 
-let rackScroll = 0, pickerId = null;
-const ADDONS = [2.5, 5];
+let rackScroll = 0, pickerId = null, machOpen = false;
 
 const exName = (s, id) => (eq.exFor(s, id) || EX[id] || {}).name || '';
 const equipOf = (s, id) => (eq.exFor(s, id) || EX[id] || {}).equip;
@@ -30,17 +30,32 @@ export function weightShort(s, id, w, a){
 /** 'Pin 70 + 2.5' for stacks, '40' otherwise. */
 export const weightText = (s, id, w, a) => eq.weightText ? eq.weightText(s, id, w, a) : (isStack(id) ? 'Pin ' + weightShort(s, id, w) : fmtW(w));
 
-function pinRow(id, sp, empty, big){
+function pinRow(s, id, sp, empty, big){
+  const word = eq.pinWord(id);
+  const addOns = eq.addOnsFor(s, id);
   return html`
     <div class="pinrow${big ? ' big' : ''}">
       <label class="pinread">
-        <span class="label">Pin</span>
+        <span class="label">${word}</span>
         <input class="pin-in tab" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false"
-          value="${empty ? '' : fmtW(sp.pin)}" data-change="pick:typePin" data-id="${id}" aria-label="Pin number">
+          value="${empty ? '' : fmtW(sp.pin)}" data-change="pick:typePin" data-id="${id}" aria-label="${word} number">
       </label>
-      <div class="addons" role="group" aria-label="Add-on">${ADDONS.map(a => html`
-        <button type="button" class="chipbtn" aria-pressed="${!empty && sp.addOn === a ? 'true' : 'false'}" data-act="pick:addon" data-id="${id}" data-a="${a}" ${empty ? raw('disabled') : ''}>+${fmtW(a)}</button>`)}</div>
+      ${addOns.length ? html`<div class="addons" role="group" aria-label="Add-on">${addOns.map(a => html`
+        <button type="button" class="chipbtn" aria-pressed="${!empty && sp.addOn === a ? 'true' : 'false'}" data-act="pick:addon" data-id="${id}" data-a="${a}" ${empty ? raw('disabled') : ''}>+${fmtW(a)}</button>`)}</div>` : ''}
     </div>`;
+}
+
+/* machine row (stack sheet): his gym's machine for this exercise; tap to choose */
+function machineRow(s, id){
+  const list = gym.choices(s, id);
+  if (!list.length) return '';
+  const cur = list.find(c => c.on) || list[list.length - 1];
+  if (!machOpen) return html`
+    <button type="button" class="opt mach" data-act="pick:machOpen" data-id="${id}" aria-expanded="false" aria-label="Machine, ${cur.label}">
+      <span>${cur.label}</span><span class="r">${icon.chev}</span></button>`;
+  return html`<div class="opts mach-list" role="radiogroup" aria-label="Machine">${list.map(c => html`
+    <button type="button" class="opt${c.on ? ' sel' : ''}" role="radio" aria-checked="${c.on ? 'true' : 'false'}" data-act="pick:mach" data-id="${id}" data-m="${c.id}">
+      <span>${c.label}</span>${c.on ? html`<span class="r">${icon.check}</span>` : ''}</button>`)}</div>`;
 }
 
 /* ---------------- mini views ---------------- */
@@ -83,14 +98,14 @@ export function mini(s, wv){
       <button type="button" class="wp-pic" data-act="pick:open" data-id="${id}" aria-label="${label}">${pic}</button>
       ${up}
     </div>
-    ${stack ? pinRow(id, split(s, id, empty ? '' : w), empty, false) : html`<div class="wp-under" data-act="pick:open" data-id="${id}">${readout}</div>`}
+    ${stack ? pinRow(s, id, split(s, id, empty ? '' : w), empty, false) : html`<div class="wp-under" data-act="pick:open" data-id="${id}">${readout}</div>`}
   </section>`;
 }
 
 /* ---------------- sheets ---------------- */
 export function open(app, id){
   const s = app.state();
-  pickerId = id;
+  pickerId = id; machOpen = false;
   const entry = eq.entryOf(id);
   app.openSheet({
     id: 'pick-' + entry,
@@ -119,7 +134,7 @@ function renderSheet(app, id, entry){
   else if (entry === 'plates') body = loaderBody(s, id, w);
   return html`
     <h2 class="sheet-title">${name}</h2>
-    ${entry === 'stack' ? '' : readout}
+    ${entry === 'stack' ? machineRow(s, id) : readout}
     ${body}
     <div class="sheet-foot"><button type="button" class="btn ink" data-act="pick:done">Done</button></div>`;
 }
@@ -138,7 +153,7 @@ function rackBody(s, id, w){
 function stackBody(s, id, w){
   const sp = split(s, id, w);
   const recent = (eq.recentPins ? eq.recentPins(s, id) : []).filter(p => p !== sp.pin).slice(0, 5);
-  return html`${pinRow(id, sp, w === '', true)}
+  return html`${pinRow(s, id, sp, w === '', true)}
     ${recent.length ? html`<div class="chips recent" role="group" aria-label="Recent">${recent.map(p => html`
       <button type="button" class="chipbtn" data-act="pick:pin" data-id="${id}" data-p="${p}">${fmtW(p)}</button>`)}</div>` : ''}`;
 }
@@ -186,30 +201,32 @@ export const actions = {
   down(d, el, e, app){ const w = cur(app, d.id); if (w === '') return open(app, d.id); setW(app, d.id, eq.stepDown(app.state(), d.id, w)); },
   set(d, el, e, app){ setW(app, d.id, Number(d.w)); },
   pin(d, el, e, app){
-    const s = app.state(), w = cur(app, d.id);
-    const addOn = split(s, d.id, w).addOn;
-    setW(app, d.id, Number(d.p) + addOn);
+    const r = app.update(st => eq.pickPin(st, d.id, Number(d.p)));
+    if (r) announce(weightText(app.state(), d.id, r.w));
   },
   addon(d, el, e, app){
-    const s = app.state(), w = cur(app, d.id);
-    if (w === '') return;
-    const sp = split(s, d.id, w), a = Number(d.a);
-    const next = sp.addOn === a ? 0 : a;
-    app.update(st => { eq.setStackAddOn(st, d.id, next); session.setWeight(st, d.id, sp.pin + next); });
-    announce(next ? '+' + fmtW(next) + ' add-on on' : 'Add-on off');
+    if (cur(app, d.id) === '') return;
+    const r = app.update(st => eq.toggleAddOn(st, d.id, Number(d.a)));
+    if (r) announce(r.addOn ? '+' + fmtW(r.addOn) + ' add-on on' : 'Add-on off');
+  },
+  machOpen(d, el, e, app){ machOpen = true; app.rerenderSheet(); const b = document.querySelector('.mach-list .opt.sel'); if (b) b.focus({ preventScroll: true }); },
+  mach(d, el, e, app){
+    machOpen = false;
+    app.update(st => gym.setMachine(st, d.id, d.m));
+    app.rerenderSheet();
+    announce(gym.labelOf(d.m));
   },
   typePin(d, el, e, app){
     const v = parseFloat(String(el.value).replace(',', '.').replace(/[^0-9.]/g, ''));
     const s = app.state(), w = cur(app, d.id);
     if (!(v > 0) || v > 2000) { el.value = w === '' ? '' : fmtW(split(s, d.id, w).pin); return; }
-    const addOn = w === '' ? 0 : split(s, d.id, w).addOn;
-    const next = Math.round((v + addOn) * 100) / 100;
     // no re-render here: the tap that blurred the field (Log set, Done, +/-) must still land
-    app.quiet(st => { eq.setStackAddOn(st, d.id, addOn); session.setWeight(st, d.id, next); });
-    el.value = fmtW(v);
-    for (const n of document.querySelectorAll('.mstack .sp.pin .pn')) n.textContent = fmtW(v);
+    const r = app.quiet(st => eq.typedPin(st, d.id, v));
+    const pin = r ? r.pin : v;
+    el.value = fmtW(pin);
+    for (const n of document.querySelectorAll('.mstack .sp.pin .pn')) n.textContent = fmtW(pin);
     for (const b of document.querySelectorAll(`.pinrow [data-act="pick:addon"], .wp [data-act="pick:up"], .wp [data-act="pick:down"]`)) b.disabled = false;
-    announce(weightText(app.state(), d.id, next));
+    announce(weightText(app.state(), d.id, r ? r.w : v));
   },
   load(d, el, e, app){
     const s = app.state(), w = cur(app, d.id);

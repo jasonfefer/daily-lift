@@ -2,6 +2,7 @@
 // Values are always the number he reads: rack number, pin number (+ add-on), plates per side, or bar total.
 import { EX, EQUIP, stepFor } from './program.js';
 import { fmtW } from '../core/dates.js';
+import * as gym from './gym.js';
 
 const r2 = x => Math.round(x * 100) / 100;
 const eqOf = id => (EX[id] && EQUIP[EX[id].equip]) || EQUIP.none;
@@ -49,10 +50,34 @@ export function rackNeighbors(s, id, w) {
  (machines[id].addOn). Progression works in pin space and keeps the add-on (see session.js). */
 export const stackAddOn = (s, id) => Number(s && s.machines && s.machines[id] && s.machines[id].addOn) || 0;
 
+/* v3.0.2: a stack exercise can sit on one of his gym's machines (gym.js). With printed plates known, every number
+ is a plate or a plate + one add-on the machine has, and -/+ walk the printed plates. "Other machine" and machines
+ without photographed plates keep the 3.0.1 behavior (any pin, step 5). */
+const isStackId = id => !!EX[id] && EX[id].equip === 'stack';
+export const machineOf = (s, id) => isStackId(id) ? gym.machineOf(s, id) : null;
+const platesOf = (s, id) => { const m = machineOf(s, id); return m && m.plates ? m : null; };
+export const isAssist = id => !!(EX[id] && EX[id].assist);
+export const addOnsFor = (s, id) => { const m = machineOf(s, id); return m ? m.addOns.slice() : EQUIP.stack.addOns.slice(); };
+export const pinWord = id => isAssist(id) ? 'Assist' : 'Pin';
+
 export function stackProfile(s, id) {
   const m = (s && s.machines && s.machines[id]) || {};
   const step = Number(m.step) > 0 ? Number(m.step) : stepFor(EX[id] || {});
-  return { step, addOns: EQUIP.stack.addOns.slice(), addOn: stackAddOn(s, id), confirmed: m.src === 'set' };
+  return { step, addOns: addOnsFor(s, id), addOn: stackAddOn(s, id), confirmed: m.src === 'set' };
+}
+
+// One step easier / harder for the drop offer, ease-in and assisted lifts (assist: more help is easier).
+export function easier(s, id, w) {
+  const m = platesOf(s, id);
+  if (m && isNum(w)) return gym.easier(m, Number(w));
+  return isAssist(id) ? stepUp(s, id, w) : stepDown(s, id, w);
+}
+export const isEasier = (id, a, b) => isAssist(id) ? Number(a) > Number(b) + 1e-9 : Number(a) < Number(b) - 1e-9;
+
+// Progression target on a machine with printed plates (gym.progress), or null to use the generic rule.
+export function machineTarget(s, id, w, action) {
+  const m = platesOf(s, id);
+  return m && isNum(w) ? gym.progress(m, Number(w), action) : null;
 }
 
 // Kept for compatibility: the one-time stack setup is gone in v3.0.1.
@@ -67,9 +92,11 @@ export function stackSplit(s, id, w, a) {
   if (!isNum(w)) return { pin: null, addOn: 0 };
   const v = r2(Number(w));
   if (isNum(a)) { const x = Number(a); return x > 0 && v - x > 0 ? { pin: r2(v - x), addOn: x } : { pin: v, addOn: 0 }; }
-  const rem = stackAddOn(s, id);
+  const m = machineOf(s, id);
+  if (m && m.plates) { const sp = gym.split(m, v); if (sp) return sp; }
+  const rem = m ? (m.addOns.includes(stackAddOn(s, id)) ? stackAddOn(s, id) : 0) : stackAddOn(s, id);
   if (isWorking(s, id, v)) return rem > 0 && v - rem > 0 ? { pin: r2(v - rem), addOn: rem } : { pin: v, addOn: 0 };
-  if (!whole5(v)) for (const x of EQUIP.stack.addOns) if (v - x > 0 && whole5(v - x)) return { pin: r2(v - x), addOn: x };
+  if (!m || !m.plates) if (!whole5(v)) for (const x of (m ? m.addOns : EQUIP.stack.addOns)) if (v - x > 0 && whole5(v - x)) return { pin: r2(v - x), addOn: x };
   return { pin: v, addOn: 0 };
 }
 
@@ -88,7 +115,32 @@ export function recentPins(s, id, max = 5) {
   push(s.weights && s.weights[id]);
   const arr = (s.exHist && s.exHist[id]) || [];
   for (let i = arr.length - 1; i >= 0 && out.length < max; i--) for (const p of arr[i].s || []) push(p[0], p[2]);
-  return out.slice(0, max);
+  const m = platesOf(s, id);
+  return (m ? out.filter(p => m.plates.includes(p)) : out).slice(0, max);
+}
+
+/* Pin entry (MUT, call inside store.update). Each returns the new working weight for the next set. */
+// Typed pin number: on a machine with printed plates it snaps to the nearest plate; the add-on on now stays on.
+export function typedPin(s, id, v) {
+  const cur = s.current && s.current.w ? s.current.w[id] : '';
+  const addOn = isNum(cur) ? stackSplit(s, id, cur).addOn : 0;
+  const m = platesOf(s, id);
+  const next = m ? gym.typed(m, v, addOn) : r2(Number(v) + addOn);
+  if (!m) setStackAddOn(s, id, addOn);
+  s.current.w[id] = next;
+  return { w: next, pin: stackSplit(s, id, next).pin };
+}
+// A recent-pin chip: same add-on as now.
+export const pickPin = (s, id, p) => typedPin(s, id, Number(p));
+// Add-on chip: on, or off when it is already on.
+export function toggleAddOn(s, id, a) {
+  const cur = s.current && s.current.w ? s.current.w[id] : '';
+  if (!isNum(cur)) return null;
+  const sp = stackSplit(s, id, cur);
+  const on = sp.addOn === Number(a) ? 0 : Number(a);
+  if (!platesOf(s, id)) setStackAddOn(s, id, on);
+  s.current.w[id] = r2(sp.pin + on);
+  return { w: s.current.w[id], addOn: on };
 }
 
 export function setStackAddOn(s, id, addOn) {
@@ -151,7 +203,7 @@ export function snap(s, id, w, dir = 'near') {
     for (const x of L) if (Math.abs(x - v) < Math.abs(best - v) - 1e-9) best = x;
     return best;
   }
-  if (q.entry === 'stack') return Math.max(q.min, r2(v));       // any positive pin number is real
+  if (q.entry === 'stack') { const m = platesOf(s, id); return m ? gym.snap(m, v, dir) : Math.max(q.min, r2(v)); }   // any positive pin number is real, unless the machine's plates are known
   if (q.entry === 'plates') {
     const unit = EX[id].equip === 'bar' ? 5 : 2.5;
     const base = EX[id].equip === 'bar' ? (q.base || 45) : 0;
@@ -164,10 +216,12 @@ export function snap(s, id, w, dir = 'near') {
 
 export function stepUp(s, id, w) {
   const q = eqOf(id);
-  if (!isNum(w)) return q.emptyStart != null ? q.emptyStart : '';
+  if (!isNum(w)) { const m = q.entry === 'stack' && platesOf(s, id); return m ? gym.nearestPlate(m, q.emptyStart) : (q.emptyStart != null ? q.emptyStart : ''); }
   const v = Number(w);
   const L = ladder(s, id);
   if (L) { const c = L.filter(x => x > v + 1e-9); return c.length ? c[0] : v; }
+  const m = q.entry === 'stack' && platesOf(s, id);
+  if (m) return gym.plateUp(m, v);                                                          // next printed plate
   if (q.entry === 'plates' || q.entry === 'stack') return r2(v + stepFor(exFor(s, id)));   // stack: next pin, same add-on
   return v;
 }
@@ -178,6 +232,8 @@ export function stepDown(s, id, w) {
   const v = Number(w);
   const L = ladder(s, id);
   if (L) { const c = L.filter(x => x < v - 1e-9 && x >= q.min - 1e-9); return c.length ? c[c.length - 1] : v; }
+  const m = q.entry === 'stack' && platesOf(s, id);
+  if (m) return gym.plateDown(m, v);                                                        // previous printed plate
   if (q.entry === 'stack') { const n = r2(v - stepFor(exFor(s, id))); return n - stackAddOn(s, id) >= q.min - 1e-9 ? n : v; }
   if (q.entry === 'plates') return Math.max(q.min, r2(v - stepFor(exFor(s, id))));
   return v;
@@ -226,6 +282,9 @@ export function headline(s, id, to, from, a) {
 export function warmupWeight(s, id, w) {
   if (!isNum(w)) return '';
   const q = eqOf(id);
+  const m = q.entry === 'stack' && platesOf(s, id);
+  if (m) return gym.warmup(m, Number(w));
+  if (isAssist(id)) return r2(Math.round(Number(w) * 1.5 / 5) * 5);                        // assisted on Other machine: more help
   if (q.entry === 'stack') {
     // about half on the pin, add-on off; stored as pin + remembered add-on so it reads "Pin 35 + 2.5" only if that fits
     const a = stackAddOn(s, id);
@@ -248,7 +307,7 @@ export function equipWord(id) {
 export function weightText(s, id, w, a) {
   if (!isNum(w)) return '';
   const e = EX[id];
-  if (e && e.equip === 'stack') { const { pin, addOn } = stackSplit(s, id, w, a); return addOn ? `Pin ${fmtW(pin)} + ${fmtW(addOn)}` : `Pin ${fmtW(pin)}`; }
+  if (e && e.equip === 'stack') { const { pin, addOn } = stackSplit(s, id, w, a); const p = pinWord(id); return addOn ? `${p} ${fmtW(pin)} + ${fmtW(addOn)}` : `${p} ${fmtW(pin)}`; }
   return fmtW(w);
 }
 // weightShort: '70 + 2.5' / '85' for stacks (logged set rows), plain number otherwise.

@@ -23,7 +23,7 @@ function render(app){
       ${opts.map(o => html`
       <div class="opt-wrap${expanded === o.id ? ' open' : ''}" role="listitem">
         <button type="button" class="opt${expanded === o.id ? ' sel' : ''}" data-act="swap:pick" data-id="${o.id}" aria-expanded="${o.look ? (expanded === o.id ? 'true' : 'false') : null}">
-          <span>${o.name}</span><span class="r">${o.equipWord}</span></button>
+          ${o.machine ? html`<span class="grow">${o.name}<span class="opt-sub label muted">${o.machine}</span></span>` : html`<span>${o.name}</span>`}<span class="r">${o.equipWord}</span></button>
         ${expanded === o.id && o.look ? html`<p class="opt-look fade-in">${o.look}</p>` : ''}
       </div>`)}
     </div>

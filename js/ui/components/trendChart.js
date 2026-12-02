@@ -27,7 +27,7 @@ export function trendChart(points, { w = 358, h = 180, fmt = fmtW } = {}){
     const x0 = X(i - 1), x1 = X(i), y0 = Y(a.w), y1 = Y(b.w);
     parts.push(`<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} H${x1.toFixed(1)}" style="stroke:var(--ink);stroke-width:2.5;fill:none"/>`);
     if (b.w !== a.w) {
-      const col = b.w > a.w ? 'var(--good)' : 'var(--muted)';
+      const col = (b.step ? b.step === 'up' : b.w > a.w) ? 'var(--good)' : 'var(--muted)';
       parts.push(`<path d="M${x1.toFixed(1)} ${y0.toFixed(1)} V${y1.toFixed(1)}" style="stroke:${col};stroke-width:3;fill:none;stroke-linecap:round"/>`);
     }
   }

@@ -2,7 +2,7 @@
 // Strategy (CODE_AUDIT section 5): versioned cache, precache every app file bypassing the HTTP cache,
 // network first with a short timeout, cache fallback. A new version waits until the page says SKIP_WAITING
 // (the page only does that when no workout is in progress).
-const VERSION = '3.0.1';
+const VERSION = '3.0.2';
 const CACHE = 'daily-lift-' + VERSION;
 const PRECACHE = [
   './',
@@ -34,6 +34,7 @@ const PRECACHE = [
   './js/domain/session.js',
   './js/domain/records.js',
   './js/domain/equipment.js',
+  './js/domain/gym.js',
   './js/domain/schedule.js',
   './js/domain/water.js',
   // js: 3D

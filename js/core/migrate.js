@@ -2,12 +2,14 @@
 // Pure: no DOM, no storage. Additive only (every v2 field keeps its v2 meaning so v2 code can still read the state),
 // idempotent (safe on every load, including state that v2 code re-saved after v3 ran).
 import { EX, TYPE_SLOTS, EQUIP, TEMPLATES } from '../domain/program.js';
+import { settleMachines } from '../domain/gym.js';
 
 export const SCHEMA = 3;
 
 const TYPE_OF = {};
 for (const [id, e] of Object.entries(EX)) TYPE_OF[id] = TYPE_SLOTS.A.includes(e.slot) ? 'A' : 'B';
-const STACK = new Set(Object.keys(EX).filter(id => EQUIP[EX[id].equip] && EQUIP[EX[id].equip].entry === 'stack'));
+// Pin stacks from before 3.0.2 (assisted lifts are new in 3.0.2 and never had doubled numbers).
+const STACK = new Set(Object.keys(EX).filter(id => EQUIP[EX[id].equip] && EQUIP[EX[id].equip].entry === 'stack' && !EX[id].assist));
 
 function inTemplate(s, id, e) {
   const tpl = TEMPLATES[e.t + (e.l ? 'L' : 'S')] || [];
@@ -73,6 +75,8 @@ export function migrate(input, opts = {}) {
   }
 
   pinFix(s);
+  volFix(s);
+  settleMachines(s);                // v3.0.2: remember the machine for each stack lift that already has a weight
 
   s.meta = Object.assign({}, isObj(s.meta) ? s.meta : {}, { schema: SCHEMA });
   if (from < 3 && !s.meta.migratedFrom) { s.meta.migratedFrom = from; s.meta.migratedAt = now; }
@@ -129,6 +133,31 @@ export function pinFix(s) {
   return s;
 }
 
+/* v3.0.2 fix (flag fix.vol1, plus sv:1 on every log entry it has checked): the number at the pin is the whole stack,
+ so a stack set counts pin x reps once. 3.0.1 counted it twice (and v2 typed doubled pins), so each log entry loses
+ pin x reps for the stack sets stored for its day in exHist. Entries with no set detail stay as they are.
+ Per-entry marks keep it idempotent and also fix days a rolled-back 3.0.1 logs later. Runs after pinFix. Mutates s. */
+export function needsVolFix(s) { return isObj(s) && Array.isArray(s.log) && s.log.some(e => isObj(e) && !e.sv); }
+export function volFix(s) {
+  if (!isObj(s) || !Array.isArray(s.log)) return s;
+  const xh = isObj(s.exHist) ? s.exHist : {};
+  for (const e of s.log) {
+    if (!isObj(e) || e.sv) continue;
+    let cut = 0;
+    for (const id of STACK) {
+      const arr = xh[id];
+      const m = isObj(s.machines) && s.machines[id];
+      if (!Array.isArray(arr) || (isObj(m) && Number(m.countsAs) > 0)) continue;   // his own count: unchanged
+      for (const x of arr) if (isObj(x) && x.d === e.d && Array.isArray(x.s)) for (const p of x.s) if (Array.isArray(p)) cut += (Number(p[0]) || 0) * (Number(p[1]) || 0);
+    }
+    if (cut > 0 && typeof e.vol === 'number' && isFinite(e.vol)) e.vol = Math.max(0, Math.round(e.vol - cut));
+    e.sv = 1;
+  }
+  s.fix = Object.assign({}, isObj(s.fix) ? s.fix : {}, { vol1: 1 });
+  return s;
+}
+const sameButVol = (a, b) => { const x = Object.assign({}, a, { vol: 0, sv: 0 }), y = Object.assign({}, b, { vol: 0, sv: 0 }); return kept(y, x); };
+
 // Every v2 key and value must survive unchanged (except v, and log order/dedupe).
 export function lossless(v2, v3) {
   const problems = [];
@@ -149,7 +178,8 @@ export function lossless(v2, v3) {
         if (!e || !e.d) continue;
         const kept = v3.log.find(x => x.d === e.d);
         // Dedupe by date keeps the higher volume entry; anything else lost is a problem.
-        if (!v3.log.some(x => JSON.stringify(x) === JSON.stringify(e)) && !(kept && (kept.vol || 0) >= (e.vol || 0))) problems.push('log ' + e.d);
+        if (!v3.log.some(x => JSON.stringify(x) === JSON.stringify(e)) && !(kept && (kept.vol || 0) >= (e.vol || 0))
+            && !(kept && kept.sv && !e.sv && sameButVol(kept, e))) problems.push('log ' + e.d);   // v3.0.2 volume fix
       }
       continue;
     }
@@ -159,7 +189,7 @@ export function lossless(v2, v3) {
 }
 
 // v3-only keys may legitimately grow on any load (e.g. exHist gains a session that v2 code logged after a rollback).
-const V3_KEYS = new Set(['exHist', 'breaks', 'waterLog', 'gear', 'machines', 'prefs', 'meta', 'recapSeen', 'fix']);
+const V3_KEYS = new Set(['exHist', 'breaks', 'waterLog', 'gear', 'machines', 'machine', 'prefs', 'meta', 'recapSeen', 'fix']);
 function grew(a, b) {
   if (Array.isArray(a)) return Array.isArray(b) && a.every(x => b.some(y => kept(x, y)));
   if (isObj(a)) return isObj(b) && Object.keys(a).every(k => k === 'migratedAt' || grew(a[k], b[k]));

@@ -20,8 +20,8 @@ export const EQUIP = {
           rack:[5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120]},
   db1:   {label:'One dumbbell', unit:'lb, one dumbbell', entry:'rack', store:'one', step:5, min:5, emptyStart:20, volMult:1,
           rack:[5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,35,40,45,50,55,60,65,70,75,80]},
-  // v3.0.1: his pin stacks print a per-side number, so a pin counts as 2x for pounds moved (overridable per exercise: countsAs).
-  stack: {label:'Cable or machine', unit:'at the pin', entry:'stack', store:'printed', step:5, min:2.5, emptyStart:15, volMult:2,
+  // v3.0.2: the number at the pin is the whole stack (it is printed once on each side of the pin hole), so it counts once.
+  stack: {label:'Cable or machine', unit:'at the pin', entry:'stack', store:'printed', step:5, min:2.5, emptyStart:15, volMult:1,
           stepChoices:[5,7.5,10,12.5,15,20], addOns:[2.5,5]},
   plates:{label:'Plate-loaded machine', unit:'lb per side', entry:'plates', store:'perSide', step:5, min:0, emptyStart:25, volMult:2,
           plateSet:[45,35,25,10,5,2.5]},
@@ -29,14 +29,15 @@ export const EQUIP = {
           plateSet:[45,35,25,10,5,2.5]},
   bar:   {label:'Barbell', unit:'lb total, bar included', entry:'plates', store:'total', base:45, step:5, min:45, emptyStart:45, volMult:1,
           plateSet:[45,35,25,10,5,2.5]},
-  ezbar: {label:'EZ bar', unit:'lb, whole bar', entry:'rack', store:'total', step:5, min:10, emptyStart:40, volMult:1,
-          rack:[10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110]},
+  ezbar: {label:'EZ bar', unit:'lb, whole bar', entry:'rack', store:'total', step:10, min:20, emptyStart:40, volMult:1,
+          rack:[20,30,40,50,60,70,80,90,100,110]},
   none:  {label:'Mat', unit:'', entry:'none', store:'none', step:0, min:0, emptyStart:null, volMult:0}
 };
 
 /* ---------------- exercises ----------------
  slot, name, group, kind 'comp'|'iso', equip, start (null = he picks), step, cue (one short sentence),
- look (optional, brand-neutral description of the machine so he can find it on the floor)
+ look (optional, brand-neutral description of the machine so he can find it on the floor),
+ gym:false (not at his gym: hidden from swap and add lists, history still renders), assist:true (lower number is progress)
 */
 export const EX = {
   // Chest press
@@ -44,10 +45,10 @@ export const EX = {
   inclinePress: {slot:'chestPress', name:'Incline DB press', group:'Chest', kind:'comp', equip:'db', start:35, step:5, cue:'Bench at about 30 degrees, lower to your upper chest with control.'},
   machinePress: {slot:'chestPress', name:'Chest press machine', group:'Chest', kind:'comp', equip:'stack', start:null, step:5, cue:'Handles at mid-chest, press out smoothly and return slowly.', look:'Seated, back pad, two handles in front of your chest, weight stack with a pin.'},
   bbBench:      {slot:'chestPress', name:'Barbell bench press', group:'Chest', kind:'comp', equip:'bar', start:95, step:5, cue:'Shoulder blades pinched, touch mid-chest, use the safeties.'},
-  inclineMachinePress:{slot:'chestPress', name:'Incline chest press machine', group:'Chest', kind:'comp', equip:'stack', start:null, step:5, cue:'Handles at upper chest, press up and out without locking hard.', look:'Like the chest press machine, but the seat is reclined and the handles press up at an angle.'},
-  plateChestPress:{slot:'chestPress', name:'Plate-loaded chest press', group:'Chest', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press together, lower slowly.', look:'Two separate arms with plate horns on the sides, no weight stack.'},
-  plateInclinePress:{slot:'chestPress', name:'Plate-loaded incline press', group:'Chest', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press up to the top of your chest.', look:'Reclined seat, two separate arms that press up at an angle, plate horns on the sides.'},
-  smithBench:   {slot:'chestPress', name:'Smith machine bench press', group:'Chest', kind:'comp', equip:'smith', start:null, step:2.5, cue:'Bench under the bar so it touches mid-chest, set the hooks to rack.', look:'Barbell fixed on vertical rails, twist the bar to hook or unhook it.'},
+  inclineMachinePress:{gym:false, slot:'chestPress', name:'Incline chest press machine', group:'Chest', kind:'comp', equip:'stack', start:null, step:5, cue:'Handles at upper chest, press up and out without locking hard.', look:'Like the chest press machine, but the seat is reclined and the handles press up at an angle.'},
+  plateChestPress:{gym:false, slot:'chestPress', name:'Plate-loaded chest press', group:'Chest', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press together, lower slowly.', look:'Two separate arms with plate horns on the sides, no weight stack.'},
+  plateInclinePress:{gym:false, slot:'chestPress', name:'Plate-loaded incline press', group:'Chest', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press up to the top of your chest.', look:'Reclined seat, two separate arms that press up at an angle, plate horns on the sides.'},
+  smithBench:   {gym:false, slot:'chestPress', name:'Smith machine bench press', group:'Chest', kind:'comp', equip:'smith', start:null, step:2.5, cue:'Bench under the bar so it touches mid-chest, set the hooks to rack.', look:'Barbell fixed on vertical rails, twist the bar to hook or unhook it.'},
 
   // Chest fly
   flyMachine:   {slot:'chestFly', name:'Chest fly machine', group:'Chest', kind:'iso', equip:'stack', start:null, step:5, cue:'Soft elbows, squeeze in the middle, stop at a stretch.', look:'Seated pec deck, two handles or pads that swing together in front of you.'},
@@ -59,13 +60,13 @@ export const EX = {
   shPress:      {slot:'shPress', name:'Seated DB shoulder press', group:'Shoulders', kind:'comp', equip:'db', start:30, step:5, cue:'Back flat on the pad, press up and slightly in, stop short of lockout.'},
   machineShPress:{slot:'shPress', name:'Shoulder press machine', group:'Shoulders', kind:'comp', equip:'stack', start:null, step:5, cue:'Seat so the handles start at shoulder height, press up smoothly.', look:'Seated, handles beside your shoulders that press overhead, weight stack with a pin.'},
   arnold:       {slot:'shPress', name:'Seated Arnold press', group:'Shoulders', kind:'comp', equip:'db', start:25, step:5, cue:'Start palms facing you, rotate them forward as you press.'},
-  plateShPress: {slot:'shPress', name:'Plate-loaded shoulder press', group:'Shoulders', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press up together, lower to shoulder height.', look:'Seated, two separate overhead arms with plate horns, no weight stack.'},
-  smithShPress: {slot:'shPress', name:'Smith machine shoulder press', group:'Shoulders', kind:'comp', equip:'smith', start:null, step:2.5, cue:'Upright bench under the bar, lower to chin height, press up.', look:'Barbell fixed on vertical rails with an upright bench set inside.'},
+  plateShPress: {gym:false, slot:'shPress', name:'Plate-loaded shoulder press', group:'Shoulders', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, press up together, lower to shoulder height.', look:'Seated, two separate overhead arms with plate horns, no weight stack.'},
+  smithShPress: {gym:false, slot:'shPress', name:'Smith machine shoulder press', group:'Shoulders', kind:'comp', equip:'smith', start:null, step:2.5, cue:'Upright bench under the bar, lower to chin height, press up.', look:'Barbell fixed on vertical rails with an upright bench set inside.'},
 
   // Side delts
   latRaise:     {slot:'sideDelt', name:'Lateral raise', group:'Side delts', kind:'iso', equip:'db', start:10, step:2.5, cue:'Lead with your elbows and stop at shoulder height.'},
   cableLatRaise:{slot:'sideDelt', name:'Cable lateral raise', group:'Side delts', kind:'iso', equip:'stack', start:null, step:5, cue:'Low pulley, cable across your body, raise to shoulder height.', look:'Single cable tower, pulley at the bottom, one handle.'},
-  machineLatRaise:{slot:'sideDelt', name:'Lateral raise machine', group:'Side delts', kind:'iso', equip:'stack', start:null, step:5, cue:'Pads on the outside of your arms, raise to shoulder height.', look:'Seated, chest against a pad or back to a pad, two arm pads that lift out to the sides.'},
+  machineLatRaise:{gym:false, slot:'sideDelt', name:'Lateral raise machine', group:'Side delts', kind:'iso', equip:'stack', start:null, step:5, cue:'Pads on the outside of your arms, raise to shoulder height.', look:'Seated, chest against a pad or back to a pad, two arm pads that lift out to the sides.'},
   seatedLatRaise:{slot:'sideDelt', name:'Seated lateral raise', group:'Side delts', kind:'iso', equip:'db', start:10, step:2.5, cue:'Sit tall on the bench end, raise to shoulder height without swinging.'},
 
   // Rear delts
@@ -81,13 +82,15 @@ export const EX = {
   dbOverhead:   {slot:'triceps', name:'DB overhead tricep extension', group:'Triceps', kind:'iso', equip:'db1', start:25, step:5, cue:'Seated, one dumbbell in both hands, lower behind your head, elbows in.'},
   vBarPush:     {slot:'triceps', name:'V-bar pushdown', group:'Triceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Elbows pinned, push the V-bar down to full lockout.', look:'Cable tower, high pulley, bent V-shaped handle.'},
   tricepMachine:{slot:'triceps', name:'Tricep extension machine', group:'Triceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Elbows on the pad, extend fully, return slowly.', look:'Seated, upper arms rest on an angled pad, handles that push down and out.'},
-  dipMachine:   {slot:'triceps', name:'Seated dip machine', group:'Triceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Sit tall, push the handles down to your sides until your arms lock.', look:'Seated, handles beside your hips that you press straight down.'},
+  assistDip:    {slot:'triceps', name:'Assisted dip', group:'Triceps', kind:'comp', equip:'stack', assist:true, start:null, step:5, cue:'Knees on the pad, lower until your upper arms are level, press back up.', look:'Kneeling pad on a lever, dip bars in front, pull-up handles on top.'},
+  dipMachine:   {gym:false, slot:'triceps', name:'Seated dip machine', group:'Triceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Sit tall, push the handles down to your sides until your arms lock.', look:'Seated, handles beside your hips that you press straight down.'},
 
   // Lats
   latPull:      {slot:'lats', name:'Lat pulldown, wide grip', group:'Lats', kind:'comp', equip:'stack', start:null, step:5, cue:'Pull the bar to your upper chest, chest up, no swinging.', look:'Seated, thigh pads, long bar hanging from a high cable.'},
   closePull:    {slot:'lats', name:'Lat pulldown, close grip', group:'Lats', kind:'comp', equip:'stack', start:null, step:5, cue:'Neutral grip, drive your elbows down to your ribs.', look:'Same pulldown seat with a V-handle or close grip bar.'},
   underPull:    {slot:'lats', name:'Lat pulldown, underhand grip', group:'Lats', kind:'comp', equip:'stack', start:null, step:5, cue:'Palms facing you, pull to your upper chest, elbows down.', look:'Same pulldown seat and long bar.'},
-  platePulldown:{slot:'lats', name:'Plate-loaded pulldown', group:'Lats', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, pull the handles down to your shoulders.', look:'Seated, thigh pads, two separate overhead arms with plate horns.'},
+  assistPull:   {slot:'lats', name:'Assisted pull-up', group:'Lats', kind:'comp', equip:'stack', assist:true, start:null, step:5, cue:'Knees on the pad, pull your chest to the handles, lower all the way.', look:'Kneeling pad on a lever, pull-up handles on top, dip bars in front.'},
+  platePulldown:{gym:false, slot:'lats', name:'Plate-loaded pulldown', group:'Lats', kind:'comp', equip:'plates', start:null, step:5, cue:'Load both arms the same, pull the handles down to your shoulders.', look:'Seated, thigh pads, two separate overhead arms with plate horns.'},
   oneArmPull:   {slot:'lats', name:'One-arm cable pulldown', group:'Lats', kind:'comp', equip:'stack', start:null, step:5, cue:'Single handle, pull your elbow down to your hip, then switch arms.', look:'Pulldown seat or cable tower, high pulley, single handle.'},
   straightArmPull:{slot:'lats', name:'Straight-arm pulldown', group:'Lats', kind:'iso', equip:'stack', start:null, step:5, cue:'Arms nearly straight, sweep the bar or rope down to your thighs.', look:'Cable tower, high pulley, straight bar or rope, standing.'},
 
@@ -95,16 +98,16 @@ export const EX = {
   row:          {slot:'row', name:'Seated cable row', group:'Upper back', kind:'comp', equip:'stack', start:null, step:5, cue:'Sit tall, pull to your belly button, squeeze your shoulder blades.', look:'Low seat, foot plate, cable at the bottom with a V-handle.'},
   machineRow:   {slot:'row', name:'Seated row machine', group:'Upper back', kind:'comp', equip:'stack', start:null, step:5, cue:'Chest on the pad, pull the handles back, squeeze your shoulder blades.', look:'Seated with a chest pad, handles in front, weight stack with a pin.'},
   dbRow:        {slot:'row', name:'One-arm DB row', group:'Upper back', kind:'comp', equip:'db', start:35, step:5, cue:'Knee and hand on a bench, pull the dumbbell to your hip.'},
-  plateRow:     {slot:'row', name:'Plate-loaded row', group:'Upper back', kind:'comp', equip:'plates', start:null, step:5, cue:'Chest on the pad, load both arms the same, pull to your ribs.', look:'Chest pad, two separate arms with handles in front and plate horns on the sides.'},
-  plateLowRow:  {slot:'row', name:'Plate-loaded low row', group:'Upper back', kind:'comp', equip:'plates', start:null, step:5, cue:'Sit tall, pull the low handles back to your hips.', look:'Seated with a chest pad, handles low and in front, plate horns on the sides.'},
+  plateRow:     {gym:false, slot:'row', name:'Plate-loaded row', group:'Upper back', kind:'comp', equip:'plates', start:null, step:5, cue:'Chest on the pad, load both arms the same, pull to your ribs.', look:'Chest pad, two separate arms with handles in front and plate horns on the sides.'},
+  plateLowRow:  {gym:false, slot:'row', name:'Plate-loaded low row', group:'Upper back', kind:'comp', equip:'plates', start:null, step:5, cue:'Sit tall, pull the low handles back to your hips.', look:'Seated with a chest pad, handles low and in front, plate horns on the sides.'},
   wideRow:      {slot:'row', name:'Wide-grip cable row', group:'Upper back', kind:'comp', equip:'stack', start:null, step:5, cue:'Wide bar, pull to your lower chest, elbows out.', look:'Seated cable row station with a long bar instead of the V-handle.'},
 
   // Biceps
   dbCurl:       {slot:'biceps', name:'DB bicep curl', group:'Biceps', kind:'iso', equip:'db', start:20, step:5, cue:'Elbows at your sides, no swinging, slow on the way down.'},
   cableCurl:    {slot:'biceps', name:'Cable bicep curl', group:'Biceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Low pulley, elbows still, squeeze at the top.', look:'Cable tower, low pulley, short bar or rope.'},
   hammer:       {slot:'biceps', name:'Hammer curl', group:'Biceps', kind:'iso', equip:'db', start:20, step:5, cue:'Palms facing each other, elbows still, slow on the way down.'},
-  ezCurl:       {slot:'biceps', name:'EZ bar curl', group:'Biceps', kind:'iso', equip:'ezbar', start:40, step:5, cue:'Grip the angled part, elbows at your sides, no swinging.', look:'Short wavy bar, often on a rack with the total weight printed on the end.'},
-  preacher:     {slot:'biceps', name:'Preacher curl machine', group:'Biceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Armpits snug on the pad, full stretch at the bottom, no bounce.', look:'Seated, upper arms on an angled pad, handles that curl up.'},
+  ezCurl:       {slot:'biceps', name:'EZ bar curl', group:'Biceps', kind:'iso', equip:'ezbar', start:40, step:10, cue:'Grip the angled part, elbows at your sides, no swinging.', look:'Short wavy bar, often on a rack with the total weight printed on the end.'},
+  preacher:     {slot:'biceps', name:'Biceps curl machine', group:'Biceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Armpits snug on the pad, full stretch at the bottom, no bounce.', look:'Seated, upper arms on an angled pad, handles that curl up.'},
   inclineCurl:  {slot:'biceps', name:'Incline DB curl', group:'Biceps', kind:'iso', equip:'db', start:15, step:5, cue:'Bench at about 60 degrees, arms hang straight, curl without moving your elbows.'},
   ropeHammer:   {slot:'biceps', name:'Rope hammer curl', group:'Biceps', kind:'iso', equip:'stack', start:null, step:5, cue:'Low pulley, palms facing in, curl the rope to your chest.', look:'Cable tower, low pulley, rope attachment.'}
 };
@@ -167,7 +170,8 @@ export function stepFor(ex){
   return Number(ex.stackStep) > 0 ? Number(ex.stackStep) : (Number(ex.step) > 0 ? Number(ex.step) : q.step);
 }
 
-export function setVolume(ex, w, r){ const q = EQUIP[ex.equip]; const m = Number(ex.countsAs) > 0 ? Number(ex.countsAs) : (q ? q.volMult : 1); return m * w * r; }
+// Assisted sets count 0: the stack helps, it does not load.
+export function setVolume(ex, w, r){ if (ex.assist) return 0; const q = EQUIP[ex.equip]; const m = Number(ex.countsAs) > 0 ? Number(ex.countsAs) : (q ? q.volMult : 1); return m * w * r; }
 
 /*
  nextWeight(exercise, sessionSets, phaseTop, phaseBottom, currentWeight)

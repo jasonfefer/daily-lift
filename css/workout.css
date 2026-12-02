@@ -188,3 +188,6 @@
 .setrow.warm{grid-template-columns:auto 1fr auto}
 .slot.ghostbtn{min-width:96px}
 .setrow .presc{padding:0 4px}
+/* machine row in the stack sheet (v3.0.2) */
+.opt.mach .r svg{width:18px;height:18px;transform:rotate(90deg)}
+.mach-list .opt .r svg{width:20px;height:20px;color:var(--type)}

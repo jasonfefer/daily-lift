@@ -6,6 +6,7 @@ import { heatmap } from '../components/heatmap.js';
 import { sparkline } from '../components/trendChart.js';
 import * as exerciseSheet from './exerciseSheet.js';
 import { isStack, weightShort } from '../components/weightPicker.js';
+import { pinWord } from '../../domain/equipment.js';
 
 let selWeek = null;
 
@@ -71,7 +72,8 @@ export function render(s, app){
 function exPin(s, x){
   const short = x.curShort || weightShort(s, x.id, x.cur);
   const [pin, add] = short.split(' + ');
-  return html`<span class="exw exw-pin tab" aria-label="Pin ${short}"><span class="label muted">Pin</span><span class="num-m">${pin}</span>${add ? html`<span class="label">+${add}</span>` : ''}</span>`;
+  const word = pinWord(x.id);
+  return html`<span class="exw exw-pin tab" aria-label="${word} ${short}"><span class="label muted">${word}</span><span class="num-m">${pin}</span>${add ? html`<span class="label">+${add}</span>` : ''}</span>`;
 }
 
 export function mount(root){

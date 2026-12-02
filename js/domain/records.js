@@ -14,8 +14,10 @@ export function prForSets(s, id, rows, bottom) {
   const prev = hist.flatMap(e => e.s).map(([w, r]) => [Number(w) || 0, Number(r) || 0]).filter(([w, r]) => w > 0 && r > 0);
   if (!prev.length) return null;
   const b = Number(bottom) > 0 ? Number(bottom) : 1;
+  const assist = !!(EX[id] && EX[id].assist);                // assisted: less help is the weight PR
+  const pick = assist ? Math.min : Math.max;
   const qual = prev.filter(([, r]) => r >= b).map(([w]) => w);
-  const bestW = qual.length ? Math.max(...qual) : Math.max(...prev.map(([w]) => w));
+  const bestW = qual.length ? pick(...qual) : pick(...prev.map(([w]) => w));
   let best = null;
   const better = (a, c) => !c || a.rank > c.rank || (a.rank === c.rank && (a.k1 > c.k1 || (a.k1 === c.k1 && a.k2 > c.k2)));
   (rows || []).forEach((row, i) => {
@@ -23,7 +25,7 @@ export function prForSets(s, id, rows, bottom) {
     const w = Number(row.w) || 0, r = Number(row.r) || 0;
     if (w <= 0 || r <= 0) return;
     let cand = null;
-    if (r >= b && w > bestW + 1e-9) cand = { i, kind: 'weight', w, r, rank: 2, k1: w, k2: r };
+    if (r >= b && (assist ? w < bestW - 1e-9 : w > bestW + 1e-9)) cand = { i, kind: 'weight', w, r, rank: 2, k1: assist ? -w : w, k2: r };
     else {
       const atW = prev.filter(([pw]) => Math.abs(pw - w) < 1e-9).map(([, pr]) => pr);
       if (atW.length && r > Math.max(...atW)) cand = { i, kind: 'reps', w, r, rank: 1, k1: r - Math.max(...atW), k2: w };
@@ -37,6 +39,7 @@ export function prLabel(pr, s) {
   if (!pr) return '';
   const stack = pr.id && EX[pr.id] && EX[pr.id].equip === 'stack';
   const w = stack ? weightText(s || {}, pr.id, pr.w, pr.a) : fmtW(pr.w);
+  if (pr.kind === 'weight' && EX[pr.id] && EX[pr.id].assist) return `Least help yet: ${w}`;
   return pr.kind === 'weight' ? `Heaviest yet: ${w}${stack ? '' : ' lb'}` : `Most reps at ${w}: ${pr.r}`;
 }
 
@@ -45,20 +48,23 @@ export function totals(s) {
   return { vol: s.log.reduce((a, e) => a + (e.vol || 0), 0), workouts: s.log.length, prs: s.log.reduce((a, e) => a + (e.prs || 0), 0) };
 }
 
+const topOf = (id, ws) => (EX[id] && EX[id].assist ? Math.min : Math.max)(...ws);   // the hardest weight of a session
 export function series(s, id) {
   const out = [];
+  const assist = !!(EX[id] && EX[id].assist);
   for (const e of sessionsOf(s, id)) {
-    const w = Math.max(...e.s.map(x => Number(x[0]) || 0));
+    const w = topOf(id, e.s.map(x => Number(x[0]) || 0));
     const prevW = out.length ? out[out.length - 1].w : null;
     const top = e.s.find(x => Number(x[0]) === w);
-    out.push({ d: e.d, w, a: top && top[2] != null ? top[2] : undefined, r: e.s.filter(x => Number(x[0]) === w).map(x => Number(x[1])), pr: !!e.pr, step: prevW == null ? null : w > prevW ? 'up' : w < prevW ? 'down' : null });
+    out.push({ d: e.d, w, a: top && top[2] != null ? top[2] : undefined, r: e.s.filter(x => Number(x[0]) === w).map(x => Number(x[1])), pr: !!e.pr, step: prevW == null ? null : (assist ? w < prevW : w > prevW) ? 'up' : w !== prevW ? 'down' : null });
   }
   return out;
 }
 
 function bestSet(s, id) {
   let best = null;
-  for (const e of sessionsOf(s, id)) for (const [w, r, a] of e.s) if (!best || w > best[0] || (w === best[0] && r > best[1])) best = [Number(w), Number(r), a];
+  const assist = !!(EX[id] && EX[id].assist);
+  for (const e of sessionsOf(s, id)) for (const [w, r, a] of e.s) if (!best || (assist ? w < best[0] : w > best[0]) || (w === best[0] && r > best[1])) best = [Number(w), Number(r), a];
   return best;
 }
 
@@ -71,7 +77,7 @@ export function exerciseSheet(s, id) {
   const stack = e.equip === 'stack';
   const sub = [cur != null ? (stack ? weightText(s, id, cur) : `${d.num} ${d.label}`.trim()) : '', b ? `best ${stack ? weightText(s, id, b[0], b[2]) : fmtW(b[0])} x ${b[1]}` : ''].filter(Boolean).join(' · ');
   const rows = sessionsOf(s, id).slice(-6).reverse().map(x => {
-    const w = Math.max(...x.s.map(y => Number(y[0]) || 0));
+    const w = topOf(id, x.s.map(y => Number(y[0]) || 0));
     const top = x.s.find(y => Number(y[0]) === w);
     return { date: shortDate(x.d), w: weightShort(s, id, w, top && top[2]), reps: x.s.map(y => y[1]).join(', '), pr: !!x.pr };
   });

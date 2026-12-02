@@ -2,6 +2,7 @@
 import { html, fmtN, fmtW, $ } from '../dom.js';
 import * as schedule from '../../domain/schedule.js';
 import { TYPE } from '../../domain/program.js';
+import { pinWord, isAssist } from '../../domain/equipment.js';
 import { barbell } from '../components/hero.js';
 import { weightText, weightShort, isStack } from '../components/weightPicker.js';
 
@@ -17,12 +18,12 @@ export function render(s, app){
   const ty = TYPE[sc.type] || TYPE.A;
   const rows = [];
   const wt = (id, w) => weightText(s, id, w);
-  const span = (id, a, b) => isStack(id) ? 'Pin ' + weightShort(s, id, a) + ' to ' + weightShort(s, id, b) : fmtW(a) + ' to ' + fmtW(b);
+  const span = (id, a, b) => isStack(id) ? pinWord(id) + ' ' + weightShort(s, id, a) + ' to ' + weightShort(s, id, b) : fmtW(a) + ' to ' + fmtW(b);
   const wa = (id, w, a) => weightText(s, id, w, a);
   const move = u => u.fromText && u.toText ? u.fromText + ' to ' + u.toText : span(u.id, u.from, u.to);
   for (const p of sc.prList || []) {
     const t = p.text || wa(p.id, p.w, p.a);
-    rows.push(html`<li><span class="k pr">PR</span><span>${p.name}<span class="pk label muted">${p.kind === 'weight' ? 'heaviest' : 'most reps at ' + t}</span></span><span class="v">${t + ' x ' + p.r}</span></li>`);
+    rows.push(html`<li><span class="k pr">PR</span><span>${p.name}<span class="pk label muted">${p.kind === 'weight' ? (isAssist(p.id) ? 'least help' : 'heaviest') : 'most reps at ' + t}</span></span><span class="v">${t + ' x ' + p.r}</span></li>`);
   }
   for (const u of sc.earned || []) rows.push(html`<li><span class="k up">Up</span><span>${u.name}</span><span class="v">${move(u)}</span></li>`);
   for (const u of sc.dropped || []) rows.push(html`<li><span class="k">Down</span><span>${u.name}</span><span class="v">${move(u)}</span></li>`);

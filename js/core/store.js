@@ -2,7 +2,7 @@
 import { KEY, BACKUP_KEY, SNAP_KEY, CORRUPT_PREFIX, fresh } from './schema.js';
 
 const KEEP_PREFIX = 'dailyLift.keep.';   // raw copy kept when the lossless check flags anything
-import { migrate, lossless } from './migrate.js';
+import { migrate, lossless, needsVolFix } from './migrate.js';
 
 let storage = null;
 let state = null;
@@ -83,6 +83,8 @@ export function init({ storage: st, now = Date.now() } = {}) {
     snapshot('migration', parsed);
   } else if (!(parsed.fix && parsed.fix.pin1)) {
     snapshot('pin-fix', parsed);                  // v3.0.0 state: snapshot before stack weights are halved
+  } else if (needsVolFix(parsed)) {
+    snapshot('vol-fix', parsed);                  // v3.0.2: snapshot before stack volume is counted once
   }
   const next = migrate(parsed, { now });
   const problems = lossless(parsed, next);

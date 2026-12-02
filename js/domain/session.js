@@ -1,8 +1,9 @@
 // Workout session: build, prefill, log, drop offer, earned/drop/hold, swap, add, finish. Pure (MUT functions mutate the given state).
 import { EX, ABS, TEMPLATES, TYPE, TYPE_SLOTS, SLOT_LABEL, WARMUP, EASE_RIR, phaseFor, nextWeight, setVolume, e1rm, stepFor } from './program.js';
 import { isLong, nextType, workoutsDone, easeInfo, isBreak, weekBar, tomorrowText } from './schedule.js';
-import { exFor, entryOf, snap, stepDown, display, headline, warmupWeight, equipWord, unitLabel, stackSplit, weightText, weightShort } from './equipment.js';
+import { exFor, entryOf, snap, stepDown, display, headline, warmupWeight, equipWord, unitLabel, stackSplit, weightText, weightShort, easier, isEasier, machineTarget, machineOf } from './equipment.js';
 import { prForSets, checkMilestones } from './records.js';
+import * as gym from './gym.js';
 import { today as todayOf, fmtNum, fmtW, clock, dowOf } from '../core/dates.js';
 
 const isNum = w => w !== '' && w != null && isFinite(Number(w));
@@ -23,7 +24,7 @@ function liftItem(id, sets, ses, extra) {
     id, kind: e.kind, name: e.name, group: e.group, slot: e.slot, equip: e.equip, entry: entryOf(id),
     sets, reps: ph.reps[e.kind], top: ph.top[e.kind], bottom: ph.bottom ? ph.bottom[e.kind] : null,
     rest: e.kind === 'comp' ? 90 : 60, cue: e.cue
-  }, e.look ? { look: e.look } : {}, defined(extra || {}));
+  }, e.look ? { look: e.look } : {}, e.assist ? { assist: true } : {}, defined(extra || {}));
 }
 function absItem(a, extra) {
   return Object.assign({ id: 'abs-' + a.id, kind: 'abs', name: a.name, group: 'Abs', sets: 2, presc: a.presc, rest: 45, cue: a.cue, entry: 'none' }, defined(extra || {}));
@@ -74,8 +75,15 @@ function prefillWeight(s, id, ease) {
   const e = EX[id];
   let base = s.weights[id] != null ? s.weights[id] : e.start;
   if (base == null || base === '') return '';
-  if (ease && s.weights[id] != null) base = snap(s, id, Number(base) - stepFor(exFor(s, id)), 'down');   // one step down, rounded to the equipment
-  return Number(base);
+  if (ease && s.weights[id] != null) {
+    // one step easier, rounded to the equipment (a machine: the plate below; assisted: one plate more help)
+    base = machineOf(s, id) && machineOf(s, id).plates || e.assist ? easier(s, id, Number(base)) : snap(s, id, Number(base) - stepFor(exFor(s, id)), 'down');
+  }
+  base = Number(base);
+  // A saved weight his machine can't make (set on another machine): preselect the nearest plate for this workout.
+  const m = machineOf(s, id);
+  if (m && m.plates && !Number.isNaN(base) && !gym.fits(m, base)) base = gym.nearestPlate(m, base);
+  return base;
 }
 
 // Reps prefill (DESIGN 5.3 + audit B17): bottom of the range after a weight change, else last reps clamped into the range.
@@ -174,17 +182,31 @@ function lastText(s, id) {
 
 function dropWord(s, id, w, a) {
   const e = EX[id];
-  if (e.equip === 'stack') return weightText(s, id, w, a).replace(/^Pin/, 'pin');
+  if (e.equip === 'stack') return weightText(s, id, w, a).replace(/^Pin/, 'pin').replace(/^Assist/, 'assist');
   if (e.equip === 'plates' || e.equip === 'smith') return fmtW(w) + ' a side';
   return fmtW(w) + ' lb';
 }
 
 const r2 = x => Math.round(x * 100) / 100;
 // nextWeight, with stacks worked in pin space so the add-on in use is kept (72.5 = Pin 70 + 2.5 goes up to Pin 75 + 2.5).
+// v3.0.2: on a machine with printed plates the reps decide up/down and gym.js picks the plate (next plate, add-on
+// first on a big jump; assisted lifts move the other way). The add-on that goes with the new weight comes back in `a`.
 function advise(s, it, rows, cur) {
+  const m = it.equip === 'stack' ? machineOf(s, it.id) : null;
+  if (m && m.plates && isNum(cur)) {
+    const nw = nextWeight(exFor(s, it.id), rows.map(r => ({ w: r.w, r: r.r, done: r.done })), it.top, it.bottom, Number(cur));
+    if (nw.action === 'hold') return Object.assign({}, nw, { a: stackSplit(s, it.id, cur).addOn });
+    const to = machineTarget(s, it.id, Number(cur), nw.action);
+    const reason = String(nw.reason).split('. ')[0] + '.';
+    return Object.assign({}, nw, { weight: to, reason, a: stackSplit(s, it.id, to).addOn });
+  }
   const a = it.equip === 'stack' && isNum(cur) ? stackSplit(s, it.id, cur).addOn : 0;
   const sh = x => (x == null || x === '') ? x : r2(Number(x) - a);
   const nw = nextWeight(exFor(s, it.id), rows.map(r => ({ w: sh(r.w), r: r.r, done: r.done })), it.top, it.bottom, sh(cur));
+  if (it.assist && nw.action !== 'hold') {                                                   // generic assisted stack: flip the direction
+    const to = nw.action === 'up' ? stepDown(s, it.id, cur) : easier(s, it.id, cur);
+    return Object.assign({}, nw, { weight: to, reason: String(nw.reason).split('. ')[0] + '.', a });
+  }
   return Object.assign({}, nw, { weight: isNum(nw.weight) ? r2(Number(nw.weight) + a) : nw.weight, a: it.equip === 'stack' ? a : undefined });
 }
 
@@ -203,11 +225,13 @@ function computeDropOffer(s, it) {
   if (Math.abs(Number(lastRow.w) - Number(w)) > 1e-9) return null;           // already dropped
   const done = rows.filter(r => r.done && Math.abs(Number(r.w) - Number(w)) < 1e-9).map(r => ({ w: r.w, r: r.r, done: true }));
   const nw = advise(s, it, done, Number(w));
-  let target = nw.action === 'down' ? snap(s, it.id, nw.weight, 'down') : stepDown(s, it.id, w);
-  if (!(target < Number(w))) target = stepDown(s, it.id, w);
-  if (!(target < Number(w))) return null;
+  let target = nw.action === 'down' ? (it.assist ? nw.weight : snap(s, it.id, nw.weight, 'down')) : easier(s, it.id, w);
+  if (!isEasier(it.id, target, w)) target = easier(s, it.id, w);
+  if (!isEasier(it.id, target, w)) return null;
   const setNo = rows.findIndex(r => !r.done) + 1;
-  return { w: target, setNo, text: `Drop to ${dropWord(s, it.id, target, nw.a)} for set ${setNo}?` };
+  const m = it.equip === 'stack' ? machineOf(s, it.id) : null;
+  const a = m && m.plates ? stackSplit(s, it.id, target).addOn : nw.a;          // a machine's split is exact; Other machine keeps 3.0.1's add-on
+  return { w: target, setNo, text: it.assist ? `More help for set ${setNo}: ${dropWord(s, it.id, target, a)}?` : `Drop to ${dropWord(s, it.id, target, a)} for set ${setNo}?` };
 }
 
 function endAdvice(s, it) {
@@ -220,11 +244,13 @@ function endAdvice(s, it) {
   const from = Number(w);
   const nw = advise(s, it, rows.map(r => ({ w: r.w, r: r.r, done: r.done })), from);
   let to = nw.weight;
-  if (nw.action === 'up') to = snap(s, it.id, to, 'up');
-  if (nw.action === 'down') to = snap(s, it.id, to, 'down');
+  if (!it.assist) {
+    if (nw.action === 'up') to = snap(s, it.id, to, 'up');
+    if (nw.action === 'down') to = snap(s, it.id, to, 'down');
+  }
   if (nw.action !== 'hold' && Math.abs(to - from) < 1e-9) return { action: 'hold', weight: from, from, reason: nw.reason, headline: '', keepLabel: '', kept: false };
   const e = EX[it.id];
-  const keepLabel = e.equip === 'stack' ? `Keep ${weightText(s, it.id, from).replace(/^Pin/, 'pin')}` : (e.equip === 'plates' || e.equip === 'smith') ? `Keep ${fmtW(from)} a side` : `Keep ${fmtW(from)} lb`;
+  const keepLabel = e.equip === 'stack' ? `Keep ${weightText(s, it.id, from).replace(/^Pin/, 'pin').replace(/^Assist/, 'assist')}` : (e.equip === 'plates' || e.equip === 'smith') ? `Keep ${fmtW(from)} a side` : `Keep ${fmtW(from)} lb`;
   const reason = String(nw.reason).split('. ')[0].replace(/\.?$/, '.');   // design QC 7: the headline already says the weight
   return { action: nw.action, weight: to, from, a: nw.a, reason, headline: nw.action === 'hold' ? '' : headline(s, it.id, to, from, nw.a), keepLabel, kept: !!c.keep[it.id] };
 }
@@ -391,8 +417,10 @@ export function swapOptions(s) {
   if (it.kind === 'cardio') return [];
   const used = new Set(c.session.items.map(x => x.id));
   if (it.kind === 'abs') return ABS.filter(a => !used.has('abs-' + a.id)).map(a => ({ id: 'abs-' + a.id, name: a.name, equipWord: 'Mat', presc: a.presc }));
-  return Object.keys(EX).filter(k => EX[k].slot === it.slot && k !== it.id)
-    .map(k => Object.assign({ id: k, name: EX[k].name, equipWord: equipWord(k) }, EX[k].look ? { look: EX[k].look } : {}, k === it.tid ? { original: true } : {}));
+  // v3.0.2: equipment not at his gym is hidden, except the template exercise and the one his plan uses for this slot.
+  const plan = it.tid && s.swaps ? s.swaps[it.tid] : null;
+  return Object.keys(EX).filter(k => EX[k].slot === it.slot && k !== it.id && (EX[k].gym !== false || k === it.tid || k === plan))
+    .map(k => { const m = machineOf(s, k); return Object.assign({ id: k, name: EX[k].name, equipWord: equipWord(k) }, m ? { machine: m.label } : {}, EX[k].look ? { look: EX[k].look } : {}, k === it.tid ? { original: true } : {}); });
 }
 
 function newU(c) { c.seq = (c.seq || 0) + 1; return 'x' + c.seq; }
@@ -441,7 +469,7 @@ export function addOptions(s) {
   };
   const groups = [];
   for (const sl of TYPE_SLOTS[ses.type]) {
-    const ids = Object.keys(EX).filter(k => EX[k].slot === sl && !used.has(k));
+    const ids = Object.keys(EX).filter(k => EX[k].slot === sl && !used.has(k) && EX[k].gym !== false);
     if (ids.length) groups.push({ label: SLOT_LABEL[sl], opts: ids.map(mk) });
   }
   const abs = ABS.filter(a => !used.has('abs-' + a.id)).map(a => mk('abs-' + a.id));
@@ -531,8 +559,8 @@ export function finish(s, now, { auto = false } = {}) {
     if (adv && !c.keep[it.id] && (adv.action === 'up' || adv.action === 'down')) { nw = adv.weight; kind = adv.action; }
     let from = used;
     const from0 = c.dropFrom && c.dropFrom[it.id];
-    if (from0 != null && kind !== 'up' && nw < from0) { kind = 'down'; from = from0; }   // accepted a mid-exercise drop
-    if (ses.ease && stored != null && kind !== 'down') nw = Math.max(nw, Number(stored));
+    if (from0 != null && kind !== 'up' && isEasier(it.id, nw, from0)) { kind = 'down'; from = from0; }   // accepted a mid-exercise drop
+    if (ses.ease && stored != null && kind !== 'down' && isEasier(it.id, nw, stored)) nw = Number(stored);
     const fa = stackSplit(s, it.id, used).addOn;                               // working weight: exact add-on
     const tx = (w, a) => it.equip === 'stack' ? weightText(s, it.id, w, a) : fmtW(w);
     const row = () => ({ id: it.id, name: it.name, from, to: nw, fromText: tx(from, from === used ? fa : undefined), toText: tx(nw, adv && adv.a != null ? adv.a : undefined) });
@@ -555,7 +583,8 @@ export function finish(s, now, { auto = false } = {}) {
     else if (pct < 0) compare = `${fmtNum(prev.vol)} lb last ${what}`;
     else compare = `Same as your last ${what}`;
   }
-  const entry = Object.assign({ d: c.date, t: ses.type, l: ses.long ? 1 : 0, vol: Math.round(vol), prs, sets, mins },
+  // sv: stack sets counted once (v3.0.2), so the volume fix never touches this entry
+  const entry = Object.assign({ d: c.date, t: ses.type, l: ses.long ? 1 : 0, vol: Math.round(vol), prs, sets, mins, sv: 1 },
     auto ? { auto: 1 } : {}, brk ? { brk: 1 } : {}, up.length ? { up } : {}, dn.length ? { dn } : {});
   const i = s.log.findIndex(e => e.d === c.date);
   if (i >= 0) {
